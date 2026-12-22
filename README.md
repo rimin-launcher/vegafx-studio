@@ -1,0 +1,85 @@
+# VegaFX Studio
+
+소니 베가스(Sony Vegas) 스타일의 직관적인 멀티트랙 컷 편집·오디오 믹싱과 애프터이펙트(After Effects) 스타일의 키프레임·이징 그래프·크로마키·모션 그래픽 합성, 그리고 **음원 분석 기반 AI 자동 음조절(Auto-Audio Mastering & Smart Ducking)** 기능을 통합한 Electron 데스크톱 영상 편집 프로그램입니다.
+
+## 주요 기능
+
+1. **하이브리드 멀티트랙 타임라인 (Vegas + After Effects)**
+   - 비디오 / 오디오 / 자막·모션 트랙 무제한 추가, 음소거(M), 솔로(S), 잠금, 트랙 볼륨 조절
+   - 선택 도구(`V`), 자르기/분할 도구(`C`), 현재 위치 분할(`S`), 트림(좌/우 핸들), 리플 삭제(`Shift+Del`), 자석 스냅(`N`)
+   - 오디오 파형(Waveform) 실시간 표시, 페이드 인·아웃 시각화, 볼륨 오토메이션 엔벨로프 곡선
+   - 트랙별 확장 키프레임 레인 및 실행 취소/다시 실행(`Ctrl+Z` / `Ctrl+Y`)
+
+2. **키프레임 애니메이션 & Cubic-Bezier 그래프 에디터**
+   - 위치(X/Y), 크기(X/Y), 회전, 불투명도, 볼륨, 밝기, 블러, 글로우 키프레임 지원
+   - 프리뷰 모니터 위에서 레이어 직접 드래그·크기 조절·회전(Transform Gizmo)
+   - `Linear`, `Ease In`, `Ease Out`, `Ease In-Out`, `Bounce`, `Elastic`, `Hold`, **커스텀 Cubic-Bezier 핸들 드래그** 지원
+
+3. **크로마키 & 색보정·비주얼 이펙트**
+   - YCbCr 색차 기반 그린스크린/블루스크린 크로마키(유사도·경계 부드러움·스필 억제)
+   - 블렌드 모드(`Normal`, `Screen`, `Multiply`, `Overlay`, `Add`, `Lighten`, `Darken`, `Difference`)
+   - 색보정(밝기·대비·채도·색조·비네팅·블러·글로우) 및 원클릭 이펙트 프리셋, 5종 영상 트랜지션
+
+4. **애니메이션 자막 & 도형 모션 레이어**
+   - 다중 줄 자막, 외곽선/그림자/배경 박스, 6종 텍스트 애니메이션(`Fade Up`, `Pop Scale`, `Typewriter`, `Slide In`, `Glitch Reveal`, `Beat Pulse`)
+   - 벡터 도형 레이어(사각형, 원형, 링, 삼각형, 별, 배지)
+
+5. **AI 오디오 자동 조절 엔진 (오프라인 로컬 DSP)**
+   - 영상/음악을 추가하면 Radix-2 FFT 스펙트럼, 통합 라우드니스(LUFS), 피크 dB, 다이나믹 레인지, 음성 활동 구간(VAD), 템포(BPM) 및 비트 타임스탬프를 자동 분석
+   - **미디어 추가 시 자동 음조절**: 음원 성격(보컬/나레이션, 강렬한 비트, 시네마틱, 브이로그 BGM)에 맞춰 라우드니스 정규화(-14/-16/-12 LUFS), 3-Band 적응형 EQ, 다이나믹 컴프레서, 페이드를 자동 적용
+   - **AI 스마트 오토 덕킹**: 나레이션/대사가 감지된 구간에서 BGM 볼륨이 부드럽게 줄어들었다가 다시 올라오는 볼륨 키프레임을 자동 생성
+   - **비트 감지 & 리듬 반응 애니메이션**: 타임라인 비트 마커 추출 및 선택 레이어에 비트 반응 Scale+Glow 키프레임 자동 생성
+
+6. **프로젝트 저장/열기 & 영상 내보내기**
+   - `.vegafx` 프로젝트 저장/불러오기 (`Ctrl+S`)
+   - **Electron 데스크톱 모드**: FFmpeg(`ffmpeg-static` 또는 시스템 FFmpeg) 기반 H.264 `.mp4` / VP9 `.webm` + 48kHz 스테레오 오디오 믹스다운(AI 라우드니스 정규화 포함) 렌더링
+   - **브라우저 프리뷰 모드**: MediaRecorder 기반 WebM/MP4 내보내기 지원
+
+---
+
+## 로컬 PC 실행 및 빌드 방법
+
+### 1. 의존성 설치
+```bash
+npm install
+```
+> **참고 (npm v12 이상 사용자)**: `electron` 및 `ffmpeg-static` 바이너리 다운로드 스크립트가 차단되는 환경이라면 아래 명령으로 승인 후 설치하세요.
+> ```bash
+> npm install-scripts approve electron ffmpeg-static
+> npm rebuild electron ffmpeg-static
+> ```
+
+### 2. Electron 데스크톱 앱 개발 모드 실행
+```bash
+npm run electron:dev
+```
+
+### 3. 프로덕션 빌드 후 데스크톱 앱 실행
+```bash
+npm run electron:start
+```
+
+### 4. 설치 파일(인스톨러) 패키징
+- **Windows (.exe / 포터블)**: `npm run dist:win`
+- **macOS (.dmg)**: `npm run dist:mac`
+- **Linux (.AppImage)**: `npm run dist:linux`
+
+### 5. 테스트 실행
+```bash
+npm test
+```
+
+## 단축키
+
+| 단축키 | 기능 |
+|---|---|
+| `Space` | 재생 / 일시정지 |
+| `V` / `C` | 선택 도구 / 자르기(분할) 도구 |
+| `S` | 현재 재생 위치에서 선택 클립 분할 |
+| `N` | 자석 스냅(클립 경계·재생 헤드·비트 마커) 토글 |
+| `G` | 키프레임 그래프 에디터 전환 |
+| `Delete` / `Shift+Delete` | 클립 삭제 / 리플 삭제 |
+| `,` / `.` | 이전 / 다음 프레임 이동 |
+| `Home` / `End` | 타임라인 처음 / 끝 이동 |
+| `Ctrl+Z` / `Ctrl+Y` | 실행 취소 / 다시 실행 |
+| `Ctrl+S` | `.vegafx` 프로젝트 저장 |
