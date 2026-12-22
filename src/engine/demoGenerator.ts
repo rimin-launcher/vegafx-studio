@@ -159,28 +159,49 @@ function synthesizeNarrationBuffer(ctx: AudioContext, durationSec = 13): AudioBu
     [8.0, 11.4],
   ]
 
+  // Vowel formant centers (F1, F2, F3) for warm spoken syllables ("아-어-오-이")
+  const vowels: Array<[number, number, number]> = [
+    [730, 1150, 2500], // 아
+    [550, 1750, 2550], // 어
+    [450, 880, 2450],  // 오
+    [320, 2150, 2850], // 이
+  ]
+
+  let phase = 0
   for (let i = 0; i < len; i++) {
     const t = i / sr
     let activeEnv = 0
+    let syllableIdx = 0
     for (const [start, end] of phrases) {
       if (t >= start && t <= end) {
-        const edgeIn = Math.min(1, (t - start) / 0.12)
-        const edgeOut = Math.min(1, (end - t) / 0.18)
-        // Syllable modulation (~4.5 syllables/sec)
-        const syllable = 0.55 + 0.45 * Math.max(0, Math.sin(2 * Math.PI * 4.3 * (t - start)))
-        activeEnv = edgeIn * edgeOut * syllable
+        const edgeIn = Math.min(1, (t - start) / 0.1)
+        const edgeOut = Math.min(1, (end - t) / 0.14)
+        const sylTime = (t - start) * 2.8
+        syllableIdx = Math.floor(sylTime) % vowels.length
+        const sylPhase = sylTime % 1
+        const sylEnv = Math.min(1, sylPhase / 0.1) * (0.72 + 0.28 * Math.sin(Math.PI * sylPhase))
+        activeEnv = edgeIn * edgeOut * sylEnv
       }
     }
 
+    // Natural spoken fundamental (~185Hz F#3 with smooth intonation)
+    const f0 = 185 + 14 * Math.sin(t * 2.1)
+    phase += (2 * Math.PI * f0) / sr
+
     if (activeEnv > 0.001) {
-      // Speech fundamental (~165Hz with natural pitch contour) + vocal formants (650Hz, 1450Hz, 2600Hz)
-      const f0 = 158 + 26 * Math.sin(t * 2.7) + 12 * Math.cos(t * 6.1)
-      const voice =
-        Math.sin(2 * Math.PI * f0 * t) * 0.22 +
-        Math.sin(2 * Math.PI * (f0 * 4.1) * t) * 0.28 +
-        Math.sin(2 * Math.PI * (f0 * 8.9) * t) * 0.16 +
-        Math.sin(2 * Math.PI * (f0 * 15.2) * t) * 0.08
-      data[i] = Math.max(-0.85, Math.min(0.85, voice * activeEnv * 0.52))
+      const [f1, f2, f3] = vowels[syllableIdx]
+      // True integer harmonics 1..14 weighted by Gaussian vowel formant resonances!
+      let sample = 0
+      for (let h = 1; h <= 14; h++) {
+        const freq = f0 * h
+        const g1 = Math.exp(-Math.pow((freq - f1) / 140, 2))
+        const g2 = Math.exp(-Math.pow((freq - f2) / 220, 2)) * 0.72
+        const g3 = Math.exp(-Math.pow((freq - f3) / 320, 2)) * 0.35
+        const baseSlope = 1 / Math.pow(h, 0.75)
+        const amp = (0.14 * baseSlope + g1 * 0.45 + g2 * 0.35 + g3 * 0.2) * baseSlope
+        sample += Math.sin(phase * h) * amp
+      }
+      data[i] = Math.max(-0.88, Math.min(0.88, sample * activeEnv * 0.65))
     } else {
       data[i] = 0
     }

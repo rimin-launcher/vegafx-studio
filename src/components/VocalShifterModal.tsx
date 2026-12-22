@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Sparkles,
   Square,
+  Volume2,
   Wand2,
   X,
 } from 'lucide-react'
@@ -15,12 +16,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { mixToMono, studioAudioEngine } from '../engine/audioEngine'
 import {
   DEFAULT_VOCAL_SHIFTER_PARAMS,
+  buildPresetMelodyContour,
   buildTunedVocalTrack,
+  computeAutoOctaveShiftSemitones,
   extractPitchContour,
   midiToHz,
   midiToNoteName,
   segmentContourToNotes,
   synthesizeVocalShifterSamples,
+  type GuideMelodyPreset,
   type PitchFrame,
   type VocalShifterParams,
   type VocalTuneMode,
@@ -76,6 +80,10 @@ function buildContourPathsHelper(frames: PitchFrame[], maxTimeSec: number): stri
   return segments
 }
 
+function isSynthesizedClipName(name: string): boolean {
+  return name.includes('_AI음조절') || name.includes('_음MAD합성')
+}
+
 export function VocalShifterModal({
   project,
   initialSourceClipId,
@@ -87,35 +95,44 @@ export function VocalShifterModal({
     [project.clips]
   )
 
-  // Pick smart defaults: voice/dialogue clip as Source, music/BGM clip as Guide Melody
+  const originalClips = useMemo(
+    () => audioClips.filter((c) => !isSynthesizedClipName(c.name)),
+    [audioClips]
+  )
+
+  // Smart defaults: pick original dialogue/video clip for Source, and original music clip for Guide
   const defaultSourceId = useMemo(() => {
-    if (initialSourceClipId && audioClips.some((c) => c.id === initialSourceClipId)) {
+    const pool = originalClips.length > 0 ? originalClips : audioClips
+    if (
+      initialSourceClipId &&
+      pool.some((c) => c.id === initialSourceClipId)
+    ) {
       return initialSourceClipId
     }
-    const voice = audioClips.find((c) => c.aiProfile?.category === 'dialogue')
-    return voice?.id || audioClips[0]?.id || ''
-  }, [audioClips, initialSourceClipId])
+    const voice = pool.find((c) => c.aiProfile?.category === 'dialogue')
+    return voice?.id || pool[0]?.id || ''
+  }, [audioClips, originalClips, initialSourceClipId])
 
   const defaultGuideId = useMemo(() => {
-    const music = audioClips.find((c) => c.id !== defaultSourceId)
-    return music?.id || audioClips[0]?.id || ''
-  }, [audioClips, defaultSourceId])
+    const pool = originalClips.length > 0 ? originalClips : audioClips
+    const music = pool.find((c) => c.id !== defaultSourceId)
+    return music?.id || pool[0]?.id || ''
+  }, [audioClips, originalClips, defaultSourceId])
 
   const [sourceClipId, setSourceClipId] = useState(defaultSourceId)
   const [guideClipId, setGuideClipId] = useState(defaultGuideId)
+  const [melodyPreset, setMelodyPreset] = useState<GuideMelodyPreset>('guide_track')
   const [settings, setSettings] = useState<VocalShifterParams>(DEFAULT_VOCAL_SHIFTER_PARAMS)
   const [tool, setTool] = useState<PianoTool>('draw')
 
   const [editedTargetContour, setEditedTargetContour] = useState<PitchFrame[] | null>(null)
   const [customStatus, setCustomStatus] = useState<string | null>(null)
 
-  // Interactive preview playback state
   const [isPreviewing, setIsPreviewing] = useState(false)
   const [previewPlayheadSec, setPreviewPlayheadSec] = useState(0)
   const previewNodesRef = useRef<AudioBufferSourceNode[]>([])
   const previewRafRef = useRef<number>(0)
 
-  // Pointer drawing state on Piano Roll
   const drawingRef = useRef<{ active: boolean; lineStartIdx: number; lineStartMidi: number }>({
     active: false,
     lineStartIdx: -1,
@@ -137,7 +154,7 @@ export function VocalShifterModal({
         n.stop()
         n.disconnect()
       } catch {
-        // Ignore already stopped
+        // Already stopped
       }
     }
     previewNodesRef.current = []
@@ -148,35 +165,59 @@ export function VocalShifterModal({
   useEffect(() => () => stopPreview(), [stopPreview])
 
   const { sourceContour, guideContour } = useMemo(() => {
-    if (!sourceClip?.assetId || !guideClip?.assetId) {
+    if (!sourceClip?.assetId) {
       return { sourceContour: [] as PitchFrame[], guideContour: [] as PitchFrame[] }
     }
     const srcBuf = studioAudioEngine.getBuffer(sourceClip.assetId)
-    const guideBuf = studioAudioEngine.getBuffer(guideClip.assetId)
-    if (!srcBuf || !guideBuf) {
+    if (!srcBuf) {
       return { sourceContour: [] as PitchFrame[], guideContour: [] as PitchFrame[] }
     }
-    const maxSec = Math.min(16, guideClip.duration)
+
+    const maxSec = Math.min(16, guideClip?.duration ?? sourceClip.duration)
+    const srcC = extractPitchContour(mixToMono(srcBuf), srcBuf.sampleRate, {
+      hopSec: 0.035,
+      isolateMelody: false,
+      maxSec: Math.min(16, sourceClip.duration),
+    })
+
+    if (melodyPreset !== 'guide_track') {
+      return {
+        sourceContour: srcC,
+        guideContour: buildPresetMelodyContour(melodyPreset, Math.min(12, maxSec), 0.035),
+      }
+    }
+
+    const guideBuf = guideClip?.assetId ? studioAudioEngine.getBuffer(guideClip.assetId) : undefined
+    if (!guideBuf) {
+      return { sourceContour: srcC, guideContour: [] as PitchFrame[] }
+    }
+
     return {
-      sourceContour: extractPitchContour(mixToMono(srcBuf), srcBuf.sampleRate, {
-        hopSec: 0.035,
-        isolateMelody: false,
-        maxSec,
-      }),
+      sourceContour: srcC,
       guideContour: extractPitchContour(mixToMono(guideBuf), guideBuf.sampleRate, {
         hopSec: 0.035,
         isolateMelody: true,
         maxSec,
       }),
     }
-  }, [guideClip, sourceClip])
+  }, [guideClip, melodyPreset, sourceClip])
 
   const targetContour = editedTargetContour ?? guideContour
   const detectedNotes = useMemo(() => segmentContourToNotes(targetContour, 0.08), [targetContour])
 
+  const autoOctavePreview = useMemo(
+    () =>
+      settings.autoOctaveFit
+        ? computeAutoOctaveShiftSemitones(sourceContour, targetContour)
+        : 0,
+    [settings.autoOctaveFit, sourceContour, targetContour]
+  )
+
   const statusText =
     customStatus ||
-    `멜로디 자동 추출 완료: ${detectedNotes.length}개 음정 구간 감지 · 피아노 롤에서 직접 수정하거나 바로 합성할 수 있습니다.`
+    `TD-PSOLA 준비 완료: ${detectedNotes.length}개 멜로디 노트 감지${
+      autoOctavePreview !== 0 ? ` · 자연 음역 자동 보정 ${autoOctavePreview > 0 ? '+' : ''}${autoOctavePreview}st` : ''
+    } · 피아노 건반을 누르면 기준음을 들을 수 있습니다.`
 
   const maxTimeSec = useMemo(() => {
     const lastT =
@@ -184,22 +225,36 @@ export function VocalShifterModal({
     return Math.max(2, lastT)
   }, [targetContour])
 
-  const svgW = SVG_W
-  const svgH = SVG_H
-  const pianoKeyW = PIANO_KEY_W
-  const gridW = GRID_W
-
   const xOfTime = (t: number) => xOfTimeHelper(t, maxTimeSec)
   const yOfMidi = (midi: number) => yOfMidiHelper(midi)
 
+  const playReferencePianoNote = (midi: number) => {
+    const ctx = studioAudioEngine.ensureContext()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.value = midiToHz(midi)
+    const now = ctx.currentTime
+    gain.gain.setValueAtTime(0.001, now)
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.015)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.38)
+  }
+
   const pointerToFrameAndMidi = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    const svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * svgW
-    const svgY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * svgH
-    const tFrac = Math.max(0, Math.min(1, (svgX - pianoKeyW) / gridW))
-    const frameIdx = Math.max(0, Math.min(targetContour.length - 1, Math.round(tFrac * (targetContour.length - 1))))
-    const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, MAX_MIDI - (svgY / svgH) * MIDI_SPAN))
-    return { frameIdx, midi }
+    const svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * SVG_W
+    const svgY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * SVG_H
+    const tFrac = Math.max(0, Math.min(1, (svgX - PIANO_KEY_W) / GRID_W))
+    const frameIdx = Math.max(
+      0,
+      Math.min(targetContour.length - 1, Math.round(tFrac * (targetContour.length - 1)))
+    )
+    const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, MAX_MIDI - (svgY / SVG_H) * MIDI_SPAN))
+    return { svgX, frameIdx, midi }
   }
 
   const paintPoint = (frameIdx: number, midi: number) => {
@@ -240,8 +295,15 @@ export function VocalShifterModal({
 
   const handlePianoPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (targetContour.length === 0) return
+    const { svgX, frameIdx, midi } = pointerToFrameAndMidi(e)
+    // Audition reference note when tapping left piano keyboard strip!
+    if (svgX <= PIANO_KEY_W) {
+      const rounded = Math.round(midi)
+      playReferencePianoNote(rounded)
+      setCustomStatus(`피아노 기준음 시음: ${midiToNoteName(rounded)} (${midiToHz(rounded).toFixed(1)} Hz)`)
+      return
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
-    const { frameIdx, midi } = pointerToFrameAndMidi(e)
     drawingRef.current = { active: true, lineStartIdx: frameIdx, lineStartMidi: Math.round(midi) }
     if (tool === 'draw' || tool === 'erase') {
       paintPoint(frameIdx, midi)
@@ -267,7 +329,6 @@ export function VocalShifterModal({
     drawingRef.current.active = false
   }
 
-  // VocalShifter quick contour operations
   const handleQuantizeSemitones = () => {
     setEditedTargetContour((prev) =>
       (prev ?? guideContour).map((f) => {
@@ -281,18 +342,49 @@ export function VocalShifterModal({
 
   const handleCopyGuidePitch = () => {
     setEditedTargetContour(null)
-    setCustomStatus('가이드 음악의 멜로디 피치(PIT)를 그대로 복사했습니다.')
+    setCustomStatus('선택한 멜로디 피치(PIT)로 초기화했습니다.')
   }
 
-  const handlePreviewSynthesis = (withBackingTrack: boolean) => {
+  const handlePreviewAudio = (kind: 'original' | 'solo' | 'mix') => {
     if (isPreviewing) {
       stopPreview()
       return
     }
-    if (!sourceClip?.assetId || !guideClip?.assetId) return
+    if (!sourceClip?.assetId) return
     const srcBuf = studioAudioEngine.getBuffer(sourceClip.assetId)
-    const guideBuf = studioAudioEngine.getBuffer(guideClip.assetId)
-    if (!srcBuf || !guideBuf) return
+    if (!srcBuf) return
+
+    const ctx = studioAudioEngine.ensureContext()
+    const nodes: AudioBufferSourceNode[] = []
+
+    if (kind === 'original') {
+      const rawSrc = ctx.createBufferSource()
+      rawSrc.buffer = srcBuf
+      rawSrc.connect(ctx.destination)
+      rawSrc.start(0, 0, Math.min(10, srcBuf.duration))
+      nodes.push(rawSrc)
+      previewNodesRef.current = nodes
+      setIsPreviewing(true)
+      const startPerf = performance.now()
+      const totalSec = Math.min(10, srcBuf.duration)
+      rawSrc.onended = () => {
+        stopPreview()
+        setPreviewPlayheadSec(0)
+      }
+      const tick = () => {
+        const elapsed = (performance.now() - startPerf) / 1000
+        if (elapsed >= totalSec) {
+          stopPreview()
+          setPreviewPlayheadSec(0)
+          return
+        }
+        setPreviewPlayheadSec(elapsed)
+        previewRafRef.current = requestAnimationFrame(tick)
+      }
+      previewRafRef.current = requestAnimationFrame(tick)
+      setCustomStatus('원본 소스 음성을 재생 중입니다 (합성 전 비교).')
+      return
+    }
 
     const { samples } = synthesizeVocalShifterSamples({
       sourceSamples: mixToMono(srcBuf),
@@ -301,33 +393,34 @@ export function VocalShifterModal({
       targetContour,
       settings: {
         ...settings,
-        maxDurationSec: Math.min(16, guideClip.duration),
+        maxDurationSec: Math.min(16, guideClip?.duration ?? sourceClip.duration),
       },
     })
 
-    const ctx = studioAudioEngine.ensureContext()
     const synthBuf = ctx.createBuffer(1, samples.length, srcBuf.sampleRate)
     synthBuf.getChannelData(0).set(samples)
 
-    const nodes: AudioBufferSourceNode[] = []
     const synthSrc = ctx.createBufferSource()
     synthSrc.buffer = synthBuf
     const synthGain = ctx.createGain()
-    synthGain.gain.value = 0.95
+    synthGain.gain.value = 0.96
     synthSrc.connect(synthGain)
     synthGain.connect(ctx.destination)
     synthSrc.start()
     nodes.push(synthSrc)
 
-    if (withBackingTrack) {
-      const bgmSrc = ctx.createBufferSource()
-      bgmSrc.buffer = guideBuf
-      const bgmGain = ctx.createGain()
-      bgmGain.gain.value = 0.42
-      bgmSrc.connect(bgmGain)
-      bgmGain.connect(ctx.destination)
-      bgmSrc.start(0, guideClip.trimStart, synthBuf.duration)
-      nodes.push(bgmSrc)
+    if (kind === 'mix' && melodyPreset === 'guide_track' && guideClip?.assetId) {
+      const guideBuf = studioAudioEngine.getBuffer(guideClip.assetId)
+      if (guideBuf) {
+        const bgmSrc = ctx.createBufferSource()
+        bgmSrc.buffer = guideBuf
+        const bgmGain = ctx.createGain()
+        bgmGain.gain.value = 0.36
+        bgmSrc.connect(bgmGain)
+        bgmGain.connect(ctx.destination)
+        bgmSrc.start(0, guideClip.trimStart, synthBuf.duration)
+        nodes.push(bgmSrc)
+      }
     }
 
     previewNodesRef.current = nodes
@@ -351,16 +444,20 @@ export function VocalShifterModal({
       previewRafRef.current = requestAnimationFrame(tick)
     }
     previewRafRef.current = requestAnimationFrame(tick)
-    setCustomStatus(withBackingTrack ? '원곡 BGM과 함께 AI 음조절 합성음을 재생 중...' : '합성된 보컬/소스 음정만 미리듣기 중...')
+    setCustomStatus(
+      kind === 'mix'
+        ? '원곡 BGM과 함께 TD-PSOLA 음조절 합성음을 재생 중...'
+        : 'TD-PSOLA로 음조절된 소스 음성만 재생 중...'
+    )
   }
 
   const handleApplyToTimeline = () => {
     stopPreview()
-    if (!sourceClip || !guideClip) return
+    if (!sourceClip) return
     const result = buildTunedVocalTrack({
       project,
       sourceClip,
-      guideClip,
+      guideClip: melodyPreset === 'guide_track' ? guideClip : null,
       customTargetContour: targetContour,
       settings,
     })
@@ -394,7 +491,7 @@ export function VocalShifterModal({
         <div className="modal-header">
           <h2 id="vocalshifter-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
             <Music size={15} color="#e2a336" />
-            AI 음조절 스튜디오 <span className="tag-pill ai">VocalShifter · 음MAD 피치 합성</span>
+            AI 음조절 스튜디오 <span className="tag-pill ai">TD-PSOLA · 포먼트 보존</span>
           </h2>
           <button
             id="btn-close-vocalshifter"
@@ -416,10 +513,10 @@ export function VocalShifterModal({
             </div>
           ) : (
             <>
-              {/* Source & Guide Track Picker */}
+              {/* Source, Guide Melody, and Mode Selector */}
               <div className="vs-top-grid">
                 <label className="vs-field">
-                  <span>1. 소스 클립 (노래를 따라 부를 대사/영상)</span>
+                  <span>1. 소스 클립 (따라 부를 대사/영상)</span>
                   <select
                     id="vs-source-select"
                     value={sourceClipId}
@@ -438,27 +535,50 @@ export function VocalShifterModal({
                 </label>
 
                 <label className="vs-field">
-                  <span>2. 가이드 음악 (멜로디 음정을 추출할 노래)</span>
-                  <select
-                    id="vs-guide-select"
-                    value={guideClipId}
-                    onChange={(e) => {
-                      stopPreview()
-                      setGuideClipId(e.target.value)
-                      setEditedTargetContour(null)
-                      setCustomStatus(null)
-                    }}
-                  >
-                    {audioClips.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.duration.toFixed(1)}s)
-                      </option>
-                    ))}
-                  </select>
+                  <span>2. 따라할 멜로디 (노래 추출 또는 프리셋)</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <select
+                      id="vs-melody-preset"
+                      value={melodyPreset}
+                      style={{ width: melodyPreset === 'guide_track' ? '44%' : '100%' }}
+                      onChange={(e) => {
+                        stopPreview()
+                        setMelodyPreset(e.target.value as GuideMelodyPreset)
+                        setEditedTargetContour(null)
+                        setCustomStatus(null)
+                      }}
+                    >
+                      <option value="guide_track">노래에서 추출</option>
+                      <option value="twinkle">반짝반짝 작은별</option>
+                      <option value="canon">캐논 멜로디</option>
+                      <option value="scale_c">도레미파솔라시도</option>
+                    </select>
+                    {melodyPreset === 'guide_track' && (
+                      <select
+                        id="vs-guide-select"
+                        value={guideClipId}
+                        style={{ flex: 1 }}
+                        onChange={(e) => {
+                          stopPreview()
+                          setGuideClipId(e.target.value)
+                          setEditedTargetContour(null)
+                          setCustomStatus(null)
+                        }}
+                      >
+                        {audioClips.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                 </label>
 
                 <div className="vs-field" style={{ justifyContent: 'flex-end' }}>
-                  <span>합성 방식</span>
+                  <span>
+                    합성 방식 ({settings.mode === 'otomad_sampler' ? '음절 연주 · 추천' : '대사 흐름 유지'})
+                  </span>
                   <div style={{ display: 'flex', gap: 4 }}>
                     {(
                       [
@@ -481,7 +601,7 @@ export function VocalShifterModal({
                 </div>
               </div>
 
-              {/* Piano Roll Toolbar (VocalShifter PIT Tools) */}
+              {/* Piano Roll Toolbar */}
               <div className="vs-piano-toolbar">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                   <button
@@ -489,7 +609,6 @@ export function VocalShifterModal({
                     type="button"
                     className={`btn btn-sm ${tool === 'draw' ? 'btn-active' : ''}`}
                     onClick={() => setTool('draw')}
-                    title="피아노 롤 위에서 직접 음정 곡선 그리기"
                   >
                     <Pencil size={11} />PIT 그리기
                   </button>
@@ -498,7 +617,6 @@ export function VocalShifterModal({
                     type="button"
                     className={`btn btn-sm ${tool === 'line' ? 'btn-active' : ''}`}
                     onClick={() => setTool('line')}
-                    title="드래그한 구간을 직선으로 평탄화 (VocalShifter 직선 도구)"
                   >
                     <Minus size={11} />직선 평탄화
                   </button>
@@ -507,13 +625,32 @@ export function VocalShifterModal({
                     type="button"
                     className={`btn btn-sm ${tool === 'erase' ? 'btn-active' : ''}`}
                     onClick={() => setTool('erase')}
-                    title="음정 구간 지우기"
                   >
                     <Eraser size={11} />지우기
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 11,
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      id="vs-toggle-auto-octave"
+                      type="checkbox"
+                      checked={settings.autoOctaveFit}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, autoOctaveFit: e.target.checked }))
+                      }
+                    />
+                    자동 옥타브 맞춤
+                  </label>
                   <button
                     id="vs-btn-quantize"
                     type="button"
@@ -527,9 +664,8 @@ export function VocalShifterModal({
                     type="button"
                     className="btn btn-sm"
                     onClick={handleCopyGuidePitch}
-                    title="가이드 음악의 멜로디 피치(PIT) 다시 불러오기"
                   >
-                    <RotateCcw size={11} />원곡 멜로디 복사
+                    <RotateCcw size={11} />멜로디 초기화
                   </button>
                 </div>
               </div>
@@ -538,58 +674,58 @@ export function VocalShifterModal({
               <div className="vs-pianoroll-wrap">
                 <svg
                   id="vs-pianoroll-svg"
-                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  viewBox={`0 0 ${SVG_W} ${SVG_H}`}
                   className="vs-pianoroll-svg"
                   onPointerDown={handlePianoPointerDown}
                   onPointerMove={handlePianoPointerMove}
                   onPointerUp={handlePianoPointerUp}
                   onPointerCancel={handlePianoPointerUp}
                 >
-                  {/* Semitone background stripes & Piano keys */}
                   {Array.from({ length: MIDI_SPAN + 1 }, (_, i) => {
                     const midi = MAX_MIDI - i
-                    const y = (i / MIDI_SPAN) * svgH
-                    const rowH = svgH / MIDI_SPAN
+                    const y = (i / MIDI_SPAN) * SVG_H
+                    const rowH = SVG_H / MIDI_SPAN
                     const isBlack = BLACK_KEY_MODS.has(midi % 12)
                     const isC = midi % 12 === 0
                     return (
                       <g key={midi}>
                         <rect
-                          x={pianoKeyW}
+                          x={PIANO_KEY_W}
                           y={y - rowH / 2}
-                          width={gridW}
+                          width={GRID_W}
                           height={rowH}
                           fill={isBlack ? '#101319' : '#151922'}
                         />
                         {isC && (
                           <line
-                            x1={pianoKeyW}
+                            x1={PIANO_KEY_W}
                             y1={y}
-                            x2={svgW}
+                            x2={SVG_W}
                             y2={y}
                             stroke="#283140"
                             strokeWidth="1"
                           />
                         )}
-                        {/* Piano keyboard key on left */}
                         <rect
                           x={0}
                           y={y - rowH / 2}
-                          width={isBlack ? pianoKeyW * 0.68 : pianoKeyW - 1}
+                          width={isBlack ? PIANO_KEY_W * 0.68 : PIANO_KEY_W - 1}
                           height={Math.max(1, rowH - 0.5)}
                           fill={isBlack ? '#181c24' : '#ced6e2'}
                           stroke="#0f1115"
                           strokeWidth="0.5"
+                          style={{ cursor: 'pointer' }}
                         />
                         {isC && (
                           <text
-                            x={pianoKeyW - 4}
+                            x={PIANO_KEY_W - 4}
                             y={y + 3}
                             textAnchor="end"
                             fill="#101319"
                             fontSize="8.5"
                             fontWeight="700"
                             fontFamily="var(--font-mono)"
+                            style={{ pointerEvents: 'none' }}
                           >
                             {midiToNoteName(midi)}
                           </text>
@@ -598,12 +734,11 @@ export function VocalShifterModal({
                     )
                   })}
 
-                  {/* Vertical 1-second gridlines */}
                   {Array.from({ length: Math.ceil(maxTimeSec) + 1 }, (_, s) => {
                     const x = xOfTime(s)
                     return (
                       <g key={s}>
-                        <line x1={x} y1={0} x2={x} y2={svgH} stroke="#1d232e" strokeWidth="1" />
+                        <line x1={x} y1={0} x2={x} y2={SVG_H} stroke="#1d232e" strokeWidth="1" />
                         <text
                           x={x + 3}
                           y={11}
@@ -617,7 +752,6 @@ export function VocalShifterModal({
                     )
                   })}
 
-                  {/* Detected musical note blocks */}
                   {detectedNotes.map((n, idx) => {
                     const x1 = xOfTime(n.start)
                     const x2 = xOfTime(n.end)
@@ -649,7 +783,6 @@ export function VocalShifterModal({
                     )
                   })}
 
-                  {/* Original Source Pitch Curve (gray dashed) */}
                   {sourcePaths.map((d, i) => (
                     <path
                       key={`src_${i}`}
@@ -661,7 +794,6 @@ export function VocalShifterModal({
                     />
                   ))}
 
-                  {/* Extracted Guide Music Melody Curve (teal) */}
                   {guidePaths.map((d, i) => (
                     <path
                       key={`gd_${i}`}
@@ -672,7 +804,6 @@ export function VocalShifterModal({
                     />
                   ))}
 
-                  {/* Editable Target Sung Pitch Curve (bright gold PIT line) */}
                   {targetPaths.map((d, i) => (
                     <path
                       key={`tgt_${i}`}
@@ -685,13 +816,12 @@ export function VocalShifterModal({
                     />
                   ))}
 
-                  {/* Live Preview Playhead */}
                   {isPreviewing && (
                     <line
                       x1={xOfTime(previewPlayheadSec)}
                       y1={0}
                       x2={xOfTime(previewPlayheadSec)}
-                      y2={svgH}
+                      y2={SVG_H}
                       stroke="#e24a4a"
                       strokeWidth="1.8"
                     />
@@ -700,10 +830,10 @@ export function VocalShifterModal({
 
                 <div className="vs-legend">
                   <span>
-                    <i style={{ background: '#f3c46b' }} />합성 음정 (PIT 편집 가능)
+                    <i style={{ background: '#f3c46b' }} />합성 음정 (PIT 편집)
                   </span>
                   <span>
-                    <i style={{ background: '#38b2ac' }} />원곡 멜로디 ({detectedNotes.length} 노트)
+                    <i style={{ background: '#38b2ac' }} />추출 멜로디 ({detectedNotes.length} 노트)
                   </span>
                   <span>
                     <i style={{ background: '#8b97a8' }} />원본 소스 음정
@@ -711,7 +841,7 @@ export function VocalShifterModal({
                 </div>
               </div>
 
-              {/* VocalShifter Parameter Rack: PIT / FOR / TIME / BRE / Vibrato */}
+              {/* VocalShifter Parameter Rack */}
               <div className="vs-params-grid">
                 <div className="vs-param-box">
                   <div className="vs-param-head">
@@ -732,7 +862,7 @@ export function VocalShifterModal({
 
                 <div className="vs-param-box">
                   <div className="vs-param-head">
-                    <span>PIT · 음정 평탄화 (기계음/정교함)</span>
+                    <span>PIT · 음정 평탄화</span>
                     <span className="mono">{Math.round(settings.flattenAmount * 100)}%</span>
                   </div>
                   <input
@@ -749,9 +879,12 @@ export function VocalShifterModal({
 
                 <div className="vs-param-box">
                   <div className="vs-param-head">
-                    <span>옥타브 / 반음 이동 (Transpose)</span>
+                    <span>반음 이동 (Transpose)</span>
                     <span className="mono">
-                      {settings.transposeSemitones > 0 ? `+${settings.transposeSemitones}` : settings.transposeSemitones} st
+                      {settings.transposeSemitones > 0
+                        ? `+${settings.transposeSemitones}`
+                        : settings.transposeSemitones}{' '}
+                      st
                     </span>
                   </div>
                   <input
@@ -768,7 +901,7 @@ export function VocalShifterModal({
 
                 <div className="vs-param-box">
                   <div className="vs-param-head">
-                    <span>FOR · 포먼트 (음색/목소리 굵기)</span>
+                    <span>FOR · 포먼트 (0=자연 보존)</span>
                     <span className="mono">
                       {settings.formantShift > 0 ? `+${settings.formantShift}` : settings.formantShift}
                     </span>
@@ -804,7 +937,7 @@ export function VocalShifterModal({
 
                 <div className="vs-param-box">
                   <div className="vs-param-head">
-                    <span>BRE · 부드러움 / 거침 완화</span>
+                    <span>BRE · 부드러움 완화</span>
                     <span className="mono">{settings.breathiness}</span>
                   </div>
                   <input
@@ -838,7 +971,7 @@ export function VocalShifterModal({
 
                 <div className="vs-param-box">
                   <div className="toggle-row" style={{ padding: 0 }}>
-                    <span style={{ fontSize: 11 }}>영상 컷 음정 싱크 (YTPMV 좌우반전)</span>
+                    <span style={{ fontSize: 11 }}>영상 컷 싱크 (YTPMV 반전)</span>
                     <button
                       type="button"
                       role="switch"
@@ -863,25 +996,34 @@ export function VocalShifterModal({
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
             <button
               id="vs-btn-preview-mix"
               type="button"
               className={`btn btn-sm ${isPreviewing ? 'btn-danger' : ''}`}
               disabled={audioClips.length === 0}
-              onClick={() => handlePreviewSynthesis(true)}
+              onClick={() => handlePreviewAudio('mix')}
             >
               {isPreviewing ? <Square size={12} /> : <Play size={12} />}
-              {isPreviewing ? '정지' : '원곡과 함께 미리듣기'}
+              {isPreviewing ? '정지' : '원곡과 함께 듣기'}
             </button>
             <button
               id="vs-btn-preview-solo"
               type="button"
               className="btn btn-sm"
               disabled={audioClips.length === 0 || isPreviewing}
-              onClick={() => handlePreviewSynthesis(false)}
+              onClick={() => handlePreviewAudio('solo')}
             >
               <Play size={12} />합성음만 듣기
+            </button>
+            <button
+              id="vs-btn-preview-orig"
+              type="button"
+              className="btn btn-sm"
+              disabled={audioClips.length === 0 || isPreviewing}
+              onClick={() => handlePreviewAudio('original')}
+            >
+              <Volume2 size={12} />원본 비교
             </button>
           </div>
 
