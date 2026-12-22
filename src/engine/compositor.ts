@@ -57,6 +57,7 @@ function rgbToCbCr(r: number, g: number, b: number): [number, number] {
 export class VideoCompositor {
   private videoElements = new Map<string, HTMLVideoElement>()
   private imageElements = new Map<string, HTMLImageElement>()
+  private mediaReadyListeners = new Set<() => void>()
   private scratchCanvas: HTMLCanvasElement
   private scratchCtx: CanvasRenderingContext2D
 
@@ -71,6 +72,17 @@ export class VideoCompositor {
     this.scratchCtx = ctx
   }
 
+  subscribeMediaReady(listener: () => void): () => void {
+    this.mediaReadyListeners.add(listener)
+    return () => {
+      this.mediaReadyListeners.delete(listener)
+    }
+  }
+
+  private notifyMediaReady(): void {
+    for (const cb of this.mediaReadyListeners) cb()
+  }
+
   preloadAsset(asset: MediaAsset): void {
     if (asset.type === 'video' && !this.videoElements.has(asset.id)) {
       const video = document.createElement('video')
@@ -79,10 +91,12 @@ export class VideoCompositor {
       video.muted = true
       video.playsInline = true
       video.preload = 'auto'
+      video.onloadeddata = () => this.notifyMediaReady()
       this.videoElements.set(asset.id, video)
     } else if (asset.type === 'image' && !this.imageElements.has(asset.id)) {
       const img = new Image()
       img.crossOrigin = 'anonymous'
+      img.onload = () => this.notifyMediaReady()
       img.src = asset.url
       this.imageElements.set(asset.id, img)
     }

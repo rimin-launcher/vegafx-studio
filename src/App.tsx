@@ -41,7 +41,7 @@ export function App() {
   const [redoStack, setRedoStack] = useState<EditorProject[]>([])
 
   const [selectedClipId, setSelectedClipId] = useState<string | null>('clip_demo_title')
-  const [currentTime, setCurrentTime] = useState(1.8)
+  const [currentTime, setCurrentTime] = useState(2.4)
   const [isPlaying, setIsPlaying] = useState(false)
   const [loopPlayback, setLoopPlayback] = useState(true)
 
@@ -53,9 +53,9 @@ export function App() {
   const [showExportModal, setShowExportModal] = useState(false)
 
   // Resizable docking dimensions
-  const [leftWidth, setLeftWidth] = useState(292)
-  const [rightWidth, setRightWidth] = useState(312)
-  const [upperHeightPct, setUpperHeightPct] = useState(56)
+  const [leftWidth, setLeftWidth] = useState(312)
+  const [rightWidth, setRightWidth] = useState(324)
+  const [upperHeightPct, setUpperHeightPct] = useState(50)
 
   const [toast, setToast] = useState<{ message: string; isAi?: boolean } | null>(null)
   const toastTimerRef = useRef<number | null>(null)
@@ -647,7 +647,7 @@ export function App() {
       <main className="studio-workspace" ref={workspaceRef}>
         {/* Upper 3-column Studio Dock */}
         <div className="studio-upper" style={{ height: `${upperHeightPct}%` }}>
-          <div style={{ width: leftWidth, display: 'flex', flexShrink: 0 }}>
+          <div style={{ width: leftWidth, minWidth: 0, overflow: 'hidden', display: 'flex', flexShrink: 0 }}>
             <MediaEffectsPanel
               activeTab={leftTab}
               onChangeTab={setLeftTab}
@@ -704,7 +704,7 @@ export function App() {
             title="우측 인스펙터 너비 조절"
           />
 
-          <div style={{ width: rightWidth, display: 'flex', flexShrink: 0 }}>
+          <div style={{ width: rightWidth, minWidth: 0, overflow: 'hidden', display: 'flex', flexShrink: 0 }}>
             <InspectorPanel
               clip={selectedClip}
               currentTime={currentTime}

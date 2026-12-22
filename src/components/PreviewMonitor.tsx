@@ -84,8 +84,13 @@ export function PreviewMonitor({
   const [showGizmos, setShowGizmos] = useState(true)
   const [zoomMode, setZoomMode] = useState<'fit' | '50' | '75' | '100'>('fit')
   const [vu, setVu] = useState({ left: 0, right: 0, peakDb: -60 })
+  const [mediaRevision, setMediaRevision] = useState(0)
 
-  // Render composition whenever project, currentTime, selection, or guides change
+  useEffect(() => {
+    return videoCompositor.subscribeMediaReady(() => setMediaRevision((r) => r + 1))
+  }, [])
+
+  // Render composition whenever project, currentTime, selection, guides, or loaded media change
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -95,7 +100,7 @@ export function PreviewMonitor({
       selectedClipId,
       showGizmos,
     })
-  }, [project, currentTime, isPlaying, showSafeGuides, selectedClipId, showGizmos])
+  }, [project, currentTime, isPlaying, showSafeGuides, selectedClipId, showGizmos, mediaRevision])
 
   // Live VU meter polling while playing
   useEffect(() => {

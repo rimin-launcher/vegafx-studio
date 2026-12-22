@@ -46,7 +46,9 @@
 }
 
 .dock-left {
-  flex-shrink: 0;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
   border-top: none;
   border-left: none;
   border-bottom: none;
@@ -60,7 +62,9 @@
 }
 
 .dock-right {
-  flex-shrink: 0;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
   border-top: none;
   border-right: none;
   border-bottom: none;

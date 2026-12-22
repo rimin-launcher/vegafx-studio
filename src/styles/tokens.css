@@ -113,6 +113,8 @@ select:focus {
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
+  width: 100%;
+  min-width: 0;
   height: 4px;
   background: var(--bg-active);
   border-radius: 2px;

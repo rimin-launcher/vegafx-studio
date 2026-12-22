@@ -196,7 +196,7 @@ export function createEmptyProject(): EditorProject {
         solo: false,
         locked: false,
         volume: 1,
-        height: 62,
+        height: 54,
         expandedKeyframes: false,
       },
       {
@@ -208,7 +208,7 @@ export function createEmptyProject(): EditorProject {
         solo: false,
         locked: false,
         volume: 1,
-        height: 68,
+        height: 54,
         expandedKeyframes: false,
       },
       {
@@ -220,7 +220,7 @@ export function createEmptyProject(): EditorProject {
         solo: false,
         locked: false,
         volume: 1,
-        height: 68,
+        height: 54,
         expandedKeyframes: false,
       },
       {
@@ -232,7 +232,7 @@ export function createEmptyProject(): EditorProject {
         solo: false,
         locked: false,
         volume: 1,
-        height: 68,
+        height: 58,
         expandedKeyframes: false,
       },
       {
@@ -244,7 +244,7 @@ export function createEmptyProject(): EditorProject {
         solo: false,
         locked: false,
         volume: 1,
-        height: 74,
+        height: 62,
         expandedKeyframes: false,
       },
     ],
