@@ -66,14 +66,15 @@ const MODE_OPTIONS: Array<{
     icon: 'voice',
   },
   {
-    id: 'otomad_video',
-    title: '음MAD 리듬 영상 합성',
-    desc: '분리된 멜로디·비트에 맞춘 리듬 컷·좌우 반전 + WORLD 보코더 음조절',
+    id: 'mv_stage_otomad',
+    title: 'MV 무대 음MAD · 흑백카툰',
+    desc: '원본 MV 배경 위에 내 소스를 1930s 흑백 카툰·멜로디 바운스·WORLD 음조절로 합성',
     icon: 'otomad',
   },
 ]
 
 const ENGINE_NAME_KO: Record<string, string> = {
+  official_studio_stems: '공식 스튜디오 보컬·MR 스템',
   demucs_htdemucs: 'Demucs v4 AI 보컬분리',
   spectral_hpss: '스펙트럴 하모닉 보컬분리',
   seed_vc_gpu: 'Seed-VC GPU AI 커버',
@@ -83,6 +84,7 @@ const ENGINE_NAME_KO: Record<string, string> = {
   rembg_motion_clone: 'rembg AI 누끼 + 모션 합성',
   opencv_motion_color_clone: 'Optical-Flow 모션 + Lab 색감 합성',
   otomad_rhythm_opencv: '음MAD 멜로디 리듬 컷 합성',
+  mv_stage_1930s_cartoon_otomad: '1930s 흑백 카툰 MV 무대 음MAD',
   ffmpeg_voice_mux: '원본 영상 + AI 오디오 합성',
 }
 
@@ -91,6 +93,8 @@ export function SimpleAiStudio({
   onOpenResultInTimeline,
 }: SimpleAiStudioProps) {
   const refInputRef = useRef<HTMLInputElement | null>(null)
+  const refVocalsInputRef = useRef<HTMLInputElement | null>(null)
+  const refBgmInputRef = useRef<HTMLInputElement | null>(null)
   const visInputRef = useRef<HTMLInputElement | null>(null)
   const voiceInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -106,6 +110,8 @@ export function SimpleAiStudio({
   // Step 1 & 2 media files
   const [refFile, setRefFile] = useState<File | null>(null)
   const [refPreviewUrl, setRefPreviewUrl] = useState<string | null>(null)
+  const [refVocalsFile, setRefVocalsFile] = useState<File | null>(null)
+  const [refBgmFile, setRefBgmFile] = useState<File | null>(null)
   const [visualFile, setVisualFile] = useState<File | null>(null)
   const [visualPreviewUrl, setVisualPreviewUrl] = useState<string | null>(null)
   const [voiceFile, setVoiceFile] = useState<File | null>(null)
@@ -255,6 +261,8 @@ export function SimpleAiStudio({
         referenceVideo: refFile,
         sourceVisual: visualFile,
         sourceVoice: voiceFile,
+        referenceVocals: refVocalsFile,
+        referenceBgm: refBgmFile,
         mode,
         voiceMode,
         sliceStart: waveformInfo ? sliceStart : null,
@@ -350,6 +358,28 @@ export function SimpleAiStudio({
         style={{ display: 'none' }}
         onChange={(e) => {
           handlePickVisualSource(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={refVocalsInputRef}
+        type="file"
+        accept="audio/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) setRefVocalsFile(f)
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={refBgmInputRef}
+        type="file"
+        accept="audio/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) setRefBgmFile(f)
           e.target.value = ''
         }}
       />
@@ -543,6 +573,27 @@ export function SimpleAiStudio({
                     </div>
                   </div>
                 )}
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${refVocalsFile ? 'btn-active' : ''}`}
+                    onClick={() => refVocalsInputRef.current?.click()}
+                    title="공식 아카펠라(순수 보컬)가 있으면 올려주세요 — 음정 추출 정확도가 극대화됩니다"
+                  >
+                    <Music size={11} />
+                    {refVocalsFile ? `아카펠라: ${refVocalsFile.name.slice(0, 16)}` : '+ 공식 아카펠라(선택)'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${refBgmFile ? 'btn-active' : ''}`}
+                    onClick={() => refBgmInputRef.current?.click()}
+                    title="공식 반주(Instrumental MR)가 있으면 올려주세요"
+                  >
+                    <Music size={11} />
+                    {refBgmFile ? `반주 MR: ${refBgmFile.name.slice(0, 16)}` : '+ 공식 반주 MR(선택)'}
+                  </button>
+                </div>
               </section>
 
               {/* STEP 2: My Source Visual & Voice */}

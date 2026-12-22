@@ -135,11 +135,11 @@ def extract_reference_melody_f0(
     y64 = y.astype(np.float64)
 
     if HAS_PYWORLD:
-        f0, t = pw.dio(y64, sr, f0_floor=80.0, f0_ceil=780.0, frame_period=frame_period_ms)
+        f0, t = pw.dio(y64, sr, f0_floor=80.0, f0_ceil=1050.0, frame_period=frame_period_ms)
         f0 = pw.stonemask(y64, f0, t, sr)
     else:
         hop = int(sr * (frame_period_ms / 1000.0))
-        f0 = librosa.yin(y, fmin=80.0, fmax=780.0, sr=sr, hop_length=hop).astype(np.float64)
+        f0 = librosa.yin(y, fmin=80.0, fmax=1050.0, sr=sr, hop_length=hop).astype(np.float64)
 
     # Compute per-frame RMS energy envelope to suppress silence / residual drum bleed
     hop = max(1, int(sr * (frame_period_ms / 1000.0)))
@@ -312,21 +312,27 @@ def _synthesize_with_world_vocoder(
     src_sp = pw.cheaptrick(src_seg, src_f0, src_t, sr)
     src_ap = pw.d4c(src_seg, src_f0, src_t, sr)
 
-    # Auto-Octave Fit so source voice sits comfortably inside its natural vocal range
+    # Smart Multi-Octave Auto-Fit: keep original octave when comfortably singable (0.62x..1.70x),
+    # and cleanly shift soprano Vocaloid tracks (e.g. Miku/Teto > 1.7x) down 1-2 octaves!
     src_voiced = src_f0[src_f0 > 75.0]
     ref_voiced = f0_ref[f0_ref > 75.0]
     octave_mul = 1.0
     if len(src_voiced) > 3 and len(ref_voiced) > 3:
         src_med = float(np.median(src_voiced))
         ref_med = float(np.median(ref_voiced))
-        ratio = ref_med / max(60.0, src_med)
-        if ratio > 1.75:
-            octave_mul = 0.5
-        elif ratio < 0.57:
-            octave_mul = 2.0
+        raw_ratio = ref_med / max(75.0, src_med)
+        if raw_ratio < 0.62 or raw_ratio > 1.70:
+            best_dist = 999.0
+            for cand in (0.25, 0.5, 1.0, 2.0):
+                mapped = ref_med * cand
+                if 95.0 <= mapped <= 520.0:
+                    dist = abs(np.log2(mapped / max(75.0, src_med)))
+                    if dist < best_dist:
+                        best_dist = dist
+                        octave_mul = cand
 
     shift_mul = (2.0 ** (semitone_shift / 12.0)) * octave_mul
-    target_f0 = np.where(f0_ref > 70.0, np.clip(f0_ref * shift_mul, 75.0, 920.0), 0.0).astype(np.float64)
+    target_f0 = np.where(f0_ref > 70.0, np.clip(f0_ref * shift_mul, 75.0, 960.0), 0.0).astype(np.float64)
 
     n_src = len(src_f0)
     fft_bins = src_sp.shape[1]

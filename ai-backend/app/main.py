@@ -83,9 +83,15 @@ async def start_synthesis(
     reference_video: UploadFile = File(...),
     source_visual: UploadFile | None = File(None),
     source_voice: UploadFile | None = File(None),
-    mode: str = Form("full_remake"),  # full_remake | face_motion | voice_only | otomad_video
+    reference_vocals: UploadFile | None = File(None),
+    reference_bgm: UploadFile | None = File(None),
+    overlay_video: UploadFile | None = File(None),
+    title_card: UploadFile | None = File(None),
+    mode: str = Form("full_remake"),  # full_remake | face_motion | voice_only | otomad_video | mv_stage_otomad
     voice_mode: str = Form("otomad_vocal"),  # otomad_vocal | sing_cover
     voice_engine: str = Form("auto"),  # auto | world | seedvc
+    visual_style: str = Form("auto"),  # auto | cartoon_1930s
+    audio_offset_sec: float = Form(0.0),
     slice_start: float | None = Form(None),
     slice_end: float | None = Form(None),
     semitone_shift: int = Form(0),
@@ -98,6 +104,10 @@ async def start_synthesis(
     ref_path = _save_upload(reference_video, "ref")
     vis_path = _save_upload(source_visual, "vis") if source_visual and source_visual.filename else None
     voice_path = _save_upload(source_voice, "voice") if source_voice and source_voice.filename else None
+    ref_voc_path = _save_upload(reference_vocals, "refvoc") if reference_vocals and reference_vocals.filename else None
+    ref_bgm_path = _save_upload(reference_bgm, "refbgm") if reference_bgm and reference_bgm.filename else None
+    ov_path = _save_upload(overlay_video, "overlay") if overlay_video and overlay_video.filename else None
+    tc_path = _save_upload(title_card, "title") if title_card and title_card.filename else None
 
     job = job_manager.create_and_run(
         ref_video=ref_path,
@@ -114,6 +124,64 @@ async def start_synthesis(
         bgm_gain=bgm_gain,
         color_match_strength=color_match_strength,
         max_duration=max(3.0, min(60.0, max_duration)),
+        reference_vocals=ref_voc_path,
+        reference_bgm=ref_bgm_path,
+        audio_offset_sec=max(0.0, audio_offset_sec),
+        overlay_video=ov_path,
+        title_card=tc_path,
+        visual_style=visual_style,
+    )
+    return job.to_dict()
+
+
+@app.post("/api/preset/ghost-train")
+async def synthesize_with_ghost_train_pack(
+    source_visual: UploadFile = File(...),
+    source_voice: UploadFile | None = File(None),
+    voice_mode: str = Form("otomad_vocal"),
+    slice_start: float | None = Form(None),
+    slice_end: float | None = Form(None),
+    semitone_shift: int = Form(0),
+    formant_shift: float = Form(1.0),
+    vocal_gain: float = Form(1.2),
+    bgm_gain: float = Form(0.75),
+) -> dict[str, Any]:
+    """One-click synthesis onto the official Ghost Train Chorus 1 pack (48.645s..72.270s) if present in data/ghost_train_pack."""
+    pack_dir = BACKEND_ROOT / "data" / "ghost_train_pack"
+    ref_bg = pack_dir / "chorus1_bg.mp4"
+    ref_voc = pack_dir / "acapella.wav"
+    ref_bgm = pack_dir / "instrumental.wav"
+    ov_ghost = pack_dir / "chorus1_ghost.mov"
+    title_png = pack_dir / "title_card.png"
+
+    if not (ref_bg.exists() and ref_voc.exists() and ref_bgm.exists()):
+        raise HTTPException(
+            status_code=404,
+            detail="data/ghost_train_pack 폴더에 공식 유령열차 커버 팩(chorus1_bg.mp4, acapella.wav, instrumental.wav)이 없습니다.",
+        )
+
+    vis_path = _save_upload(source_visual, "gt_vis")
+    voice_path = _save_upload(source_voice, "gt_voice") if source_voice and source_voice.filename else None
+
+    job = job_manager.create_and_run(
+        ref_video=ref_bg,
+        source_visual=vis_path,
+        source_voice=voice_path,
+        mode="mv_stage_otomad",
+        voice_mode=voice_mode,
+        slice_start=slice_start,
+        slice_end=slice_end,
+        semitone_shift=semitone_shift,
+        formant_shift=formant_shift,
+        vocal_gain=vocal_gain,
+        bgm_gain=bgm_gain,
+        max_duration=23.625,
+        reference_vocals=ref_voc,
+        reference_bgm=ref_bgm,
+        audio_offset_sec=48.645,
+        overlay_video=ov_ghost if ov_ghost.exists() else None,
+        title_card=title_png if title_png.exists() else None,
+        visual_style="cartoon_1930s",
     )
     return job.to_dict()
 

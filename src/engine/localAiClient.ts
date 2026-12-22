@@ -34,7 +34,7 @@ export interface WaveformAnalysisResponse {
   detected_pitch_hz: number
 }
 
-export type LocalAiMode = 'full_remake' | 'face_motion' | 'voice_only' | 'otomad_video'
+export type LocalAiMode = 'full_remake' | 'face_motion' | 'voice_only' | 'otomad_video' | 'mv_stage_otomad'
 export type LocalVoiceMode = 'otomad_vocal' | 'sing_cover'
 
 export interface SynthesisJobResponse {
@@ -109,9 +109,13 @@ export interface StartSynthesisPayload {
   referenceVideo: File
   sourceVisual?: File | null
   sourceVoice?: File | null
+  referenceVocals?: File | null
+  referenceBgm?: File | null
   mode: LocalAiMode
   voiceMode: LocalVoiceMode
   voiceEngine?: 'auto' | 'world' | 'seedvc'
+  visualStyle?: 'auto' | 'cartoon_1930s'
+  audioOffsetSec?: number
   sliceStart?: number | null
   sliceEnd?: number | null
   semitoneShift: number
@@ -134,9 +138,19 @@ export async function startLocalAiSynthesis(
   if (payload.sourceVoice) {
     fd.append('source_voice', payload.sourceVoice, payload.sourceVoice.name)
   }
+  if (payload.referenceVocals) {
+    fd.append('reference_vocals', payload.referenceVocals, payload.referenceVocals.name)
+  }
+  if (payload.referenceBgm) {
+    fd.append('reference_bgm', payload.referenceBgm, payload.referenceBgm.name)
+  }
   fd.append('mode', payload.mode)
   fd.append('voice_mode', payload.voiceMode)
   fd.append('voice_engine', payload.voiceEngine || 'auto')
+  fd.append('visual_style', payload.visualStyle || 'auto')
+  if (payload.audioOffsetSec && payload.audioOffsetSec > 0) {
+    fd.append('audio_offset_sec', String(payload.audioOffsetSec))
+  }
   if (payload.sliceStart != null && payload.sliceEnd != null) {
     fd.append('slice_start', String(payload.sliceStart))
     fd.append('slice_end', String(payload.sliceEnd))

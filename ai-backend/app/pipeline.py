@@ -60,6 +60,12 @@ class JobManager:
         bgm_gain: float = 0.72,
         color_match_strength: float = 0.62,
         max_duration: float = 20.0,
+        reference_vocals: Path | None = None,
+        reference_bgm: Path | None = None,
+        audio_offset_sec: float = 0.0,
+        overlay_video: Path | None = None,
+        title_card: Path | None = None,
+        visual_style: str = "auto",
     ) -> SynthesisJob:
         job_id = uuid.uuid4().hex[:12]
         job = SynthesisJob(job_id=job_id, status="running", progress=5, stage="AI 파이프라인 준비 중...", mode=mode)
@@ -80,25 +86,43 @@ class JobManager:
                 gpu = detect_gpu_info()
                 device = gpu["device"]
 
-                # Step 1: Extract reference audio & separate vocals + instrumental BGM
-                _update(12, "1/4 원본 영상에서 오디오 추출 중...")
-                ref_audio_wav = extract_audio_to_wav(ref_video, job_work / "ref_full.wav", max_duration=max_duration)
+                # Step 1: Either use official pre-separated Acapella + MR stems (0% separation loss!)
+                # or extract & separate directly from reference video
+                if reference_vocals is not None and reference_vocals.exists() and reference_bgm is not None and reference_bgm.exists():
+                    import subprocess
+                    from .config import find_ffmpeg
 
-                _update(24, "1/4 보컬과 반주(MR) 분리 중...")
-                vocals_wav, bgm_wav, sep_engine = separate_vocals_and_bgm(
-                    ref_audio_wav,
-                    job_work / "stems",
-                    device=device,
-                    on_progress=lambda m: _update(28, f"1/4 {m}"),
-                )
-                job.engines_used["separation"] = sep_engine
+                    _update(22, "1/4 공식 순수 보컬(Acapella) 및 반주(MR) 구간 정렬 중...")
+                    vocals_wav = job_work / "official_vocals.wav"
+                    bgm_wav = job_work / "official_bgm.wav"
+                    ff = find_ffmpeg()
+                    for src_p, dst_p in ((reference_vocals, vocals_wav), (reference_bgm, bgm_wav)):
+                        cmd = [ff, "-y"]
+                        if audio_offset_sec > 0.001:
+                            cmd += ["-ss", f"{audio_offset_sec:.3f}"]
+                        cmd += ["-i", str(src_p), "-t", f"{max_duration:.3f}", "-ar", "44100", "-ac", "2", str(dst_p)]
+                        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    ref_audio_wav = bgm_wav
+                    job.engines_used["separation"] = "official_studio_stems"
+                else:
+                    _update(12, "1/4 원본 영상에서 오디오 추출 중...")
+                    ref_audio_wav = extract_audio_to_wav(ref_video, job_work / "ref_full.wav", max_duration=max_duration)
+
+                    _update(24, "1/4 보컬과 반주(MR) 분리 중...")
+                    vocals_wav, bgm_wav, sep_engine = separate_vocals_and_bgm(
+                        ref_audio_wav,
+                        job_work / "stems",
+                        device=device,
+                        on_progress=lambda m: _update(28, f"1/4 {m}"),
+                    )
+                    job.engines_used["separation"] = sep_engine
 
                 # Step 2: AI Voice Synthesis (if user provided voice/video with audio and mode uses voice tuning)
                 use_voice_file = source_voice or (source_visual if source_visual and source_visual.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv", ".wav", ".mp3", ".m4a"} else None)
                 mastered_audio = ref_audio_wav
                 notes: list[dict[str, float]] = []
 
-                if mode in ("voice_only", "otomad_video", "full_remake") and use_voice_file is not None:
+                if mode in ("voice_only", "otomad_video", "full_remake", "mv_stage_otomad") and use_voice_file is not None:
                     _update(42, "2/4 내 소스 음원 추출 및 WORLD/Seed-VC AI 음조절 준비 중...")
                     user_voice_wav = extract_audio_to_wav(use_voice_file, job_work / "user_voice.wav", channels=1, max_duration=20.0)
                     synth_vocal_wav, v_engine, notes = synthesize_ai_voice(
@@ -117,7 +141,7 @@ class JobManager:
                     job.engines_used["voice"] = v_engine
                     job.notes_detected = len(notes)
 
-                    _update(64, "2/4 합성 보컬 + 분리된 원곡 반주(MR) 마스터링 믹스 중...")
+                    _update(64, "2/4 합성 보컬 + 순수 원곡 반주(MR) 마스터링 믹스 중...")
                     mastered_audio = mix_vocal_with_bgm(
                         synth_vocal_wav,
                         bgm_wav,
@@ -128,7 +152,7 @@ class JobManager:
                 else:
                     job.engines_used["voice"] = "original_reference_audio"
 
-                # Step 3: AI Video Synthesis (LivePortrait / Matte-Motion-Color / OtoMAD / Voice Mux)
+                # Step 3: AI Video Synthesis (LivePortrait / MV Stage 1930s Cartoon / Matte-Motion-Color / OtoMAD)
                 _update(74, "3/4 원본 영상 스타일·인물·동작 AI 영상 합성 시작...")
                 out_name = f"vegafx_ai_{job_id}.mp4"
                 final_mp4 = OUTPUTS_DIR / out_name
@@ -141,6 +165,9 @@ class JobManager:
                     notes=notes,
                     max_duration=max_duration,
                     color_match_strength=color_match_strength,
+                    visual_style=visual_style,
+                    overlay_video=overlay_video,
+                    title_card=title_card,
                     on_progress=lambda m: _update(86, f"3/4 {m}"),
                 )
                 job.engines_used["video"] = vid_engine

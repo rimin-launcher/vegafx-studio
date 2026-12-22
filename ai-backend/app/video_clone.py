@@ -53,8 +53,33 @@ def _reinhard_color_transfer(source_bgr: np.ndarray, ref_bgr: np.ndarray, streng
 
 
 def _extract_subject_rgba(image_bgr: np.ndarray) -> np.ndarray:
-    """Extract foreground character/person with alpha channel (rembg U2-Net if installed, else oval/edge matte)."""
+    """Extract foreground character/person with alpha channel (auto green-screen chroma -> rembg -> GrabCut)."""
     h, w = image_bgr.shape[:2]
+
+    # 1. Auto-detect bright green-screen chroma key background (common in OtoMAD/meme sources!)
+    corners = np.array(
+        [
+            image_bgr[min(4, h - 1), min(4, w - 1)],
+            image_bgr[min(4, h - 1), max(0, w - 5)],
+            image_bgr[max(0, h - 5), min(4, w - 1)],
+            image_bgr[max(0, h - 5), max(0, w - 5)],
+        ],
+        dtype=np.int16,
+    )
+    med_corner = np.median(corners, axis=0)  # B, G, R
+    if med_corner[1] > 150 and (med_corner[1] - max(med_corner[0], med_corner[2])) > 55:
+        b = image_bgr[:, :, 0].astype(np.float32)
+        g = image_bgr[:, :, 1].astype(np.float32)
+        r = image_bgr[:, :, 2].astype(np.float32)
+        greenness = g - np.maximum(r, b)
+        # Smooth matte ramp between 32 and 72 green dominance
+        alpha = np.clip((68.0 - greenness) / 38.0 * 255.0, 0.0, 255.0).astype(np.uint8)
+        # Suppress green spill on semi-transparent edges
+        cleaned = image_bgr.copy()
+        spill = g > np.maximum(r, b) + 12.0
+        cleaned[:, :, 1] = np.where(spill, np.minimum(g, 0.5 * (r + b) + 8.0), g).astype(np.uint8)
+        return np.dstack([cleaned, alpha])
+
     if HAS_REMBG:
         try:
             rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
@@ -157,37 +182,133 @@ def _load_source_frames(source_media: Path, max_frames: int = 240) -> tuple[list
     return frames, len(frames) == 1
 
 
-def _mux_video_and_audio(video_raw: Path, audio_wav: Path, final_mp4: Path) -> Path:
-    """Encode final universally-playable H.264 (yuv420p) + AAC 48kHz MP4 via FFmpeg."""
+def _apply_cartoon_1930s_ink(bgr: np.ndarray, add_grain: bool = True, seed: int = 0) -> np.ndarray:
+    """Convert real photo/video into authentic 1930s monochrome rubber-hose cartoon ink aesthetic."""
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    # High-contrast S-curve vintage film look
+    norm = gray.astype(np.float32) / 255.0
+    curved = np.clip((norm - 0.5) * 1.48 + 0.52, 0.0, 1.0)
+    # Subtle halftone/cel quantization blended with smooth shading
+    cel = np.round(curved * 6.0) / 6.0
+    shaded = np.clip(curved * 0.65 + cel * 0.35, 0.0, 1.0)
+    base_u8 = (shaded * 255.0).astype(np.uint8)
+
+    # Crisp dark cartoon ink contours
+    smooth = cv2.bilateralFilter(base_u8, 5, 40, 40)
+    edges = cv2.adaptiveThreshold(
+        smooth, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 9, 7
+    )
+    inked = cv2.bitwise_and(base_u8, cv2.addWeighted(edges, 0.72, np.full_like(edges, 255), 0.28, 0))
+
+    if add_grain:
+        rng = np.random.default_rng(seed)
+        noise = rng.integers(-10, 11, size=inked.shape, dtype=np.int16)
+        inked = np.clip(inked.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+
+    return cv2.cvtColor(inked, cv2.COLOR_GRAY2BGR)
+
+
+def _blend_rgba_centered(
+    canvas: np.ndarray,
+    fg_bgra: np.ndarray,
+    cx: int,
+    cy: int,
+    alpha_mul: float = 1.0,
+) -> None:
+    """Alpha-composite a BGRA layer centered at (cx, cy) onto canvas in-place."""
+    out_h, out_w = canvas.shape[:2]
+    fg_h, fg_w = fg_bgra.shape[:2]
+    x1 = cx - fg_w // 2
+    y1 = cy - fg_h // 2
+
+    sx1 = max(0, -x1)
+    sy1 = max(0, -y1)
+    dx1 = max(0, x1)
+    dy1 = max(0, y1)
+    copy_w = min(fg_w - sx1, out_w - dx1)
+    copy_h = min(fg_h - sy1, out_h - dy1)
+    if copy_w <= 0 or copy_h <= 0:
+        return
+
+    roi_bg = canvas[dy1 : dy1 + copy_h, dx1 : dx1 + copy_w].astype(np.float32)
+    roi_fg = fg_bgra[sy1 : sy1 + copy_h, sx1 : sx1 + copy_w, :3].astype(np.float32)
+    roi_a = (fg_bgra[sy1 : sy1 + copy_h, sx1 : sx1 + copy_w, 3:4].astype(np.float32) / 255.0) * alpha_mul
+    blended = roi_fg * roi_a + roi_bg * (1.0 - roi_a)
+    canvas[dy1 : dy1 + copy_h, dx1 : dx1 + copy_w] = np.clip(blended, 0, 255).astype(np.uint8)
+
+
+def _mux_video_and_audio(
+    video_raw: Path,
+    audio_wav: Path,
+    final_mp4: Path,
+    overlay_video: Path | None = None,
+    out_size: tuple[int, int] | None = None,
+) -> Path:
+    """Encode final universally-playable H.264 (yuv420p) + AAC 48kHz MP4 via FFmpeg (with optional alpha overlay)."""
     ffmpeg = find_ffmpeg()
-    cmd = [
-        ffmpeg,
-        "-y",
-        "-i",
-        str(video_raw),
-        "-i",
-        str(audio_wav),
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "21",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-shortest",
-        "-movflags",
-        "+faststart",
-        str(final_mp4),
-    ]
+    if overlay_video is not None and overlay_video.exists():
+        w, h = out_size or (960, 540)
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(video_raw),
+            "-i",
+            str(audio_wav),
+            "-i",
+            str(overlay_video),
+            "-filter_complex",
+            f"[2:v]scale={w}:{h},format=rgba[ov];[0:v][ov]overlay=0:0:shortest=1[vout]",
+            "-map",
+            "[vout]",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(final_mp4),
+        ]
+    else:
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(video_raw),
+            "-i",
+            str(audio_wav),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "21",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(final_mp4),
+        ]
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if res.returncode != 0 or not final_mp4.exists():
         raise RuntimeError(f"FFmpeg mux failed: {res.stderr[-400:]}")
@@ -203,6 +324,9 @@ def synthesize_ai_video(
     notes: list[dict[str, float]] | None = None,
     max_duration: float = 20.0,
     color_match_strength: float = 0.62,
+    visual_style: str = "auto",
+    overlay_video: Path | None = None,
+    title_card: Path | None = None,
     on_progress: Callable[[str], None] | None = None,
 ) -> tuple[Path, str]:
     """
@@ -211,6 +335,8 @@ def synthesize_ai_video(
       - mode == 'face_motion' or 'full_remake': runs LivePortrait GPU if installed; else runs Optical-Flow
         motion tracking + subject matting (rembg/GrabCut) + Reinhard CIE-Lab color transfer onto reference scenes
       - mode == 'otomad_video': generates pitch/note-synced OtoMAD rhythm cuts (mirror flip, zoom punch, color grade)
+      - mode == 'mv_stage_otomad': keeps official MV background (e.g. Ghost Train Chorus 1 BG), places rhythm-bouncing
+        1930s monochrome ink source subject center-stage, composites optional alpha overlay (e.g. Ghosts) & Title Card!
     """
     notes = notes or []
     work_dir = final_mp4.parent
@@ -219,7 +345,7 @@ def synthesize_ai_video(
     if mode == "voice_only" or source_visual is None:
         if on_progress:
             on_progress("원본 영상에 AI 음조절·반주 믹스 오디오 합성 중...")
-        _mux_video_and_audio(ref_video, mastered_audio_wav, final_mp4)
+        _mux_video_and_audio(ref_video, mastered_audio_wav, final_mp4, overlay_video=overlay_video)
         return final_mp4, "ffmpeg_voice_mux"
 
     # Try real GPU LivePortrait first for face_motion / full_remake
@@ -228,7 +354,7 @@ def synthesize_ai_video(
         if _run_liveportrait(source_visual, ref_video, lp_raw, on_progress=on_progress):
             if on_progress:
                 on_progress("LivePortrait 생성 영상에 AI 오디오 믹싱 및 최종 MP4 인코딩 중...")
-            _mux_video_and_audio(lp_raw, mastered_audio_wav, final_mp4)
+            _mux_video_and_audio(lp_raw, mastered_audio_wav, final_mp4, overlay_video=overlay_video)
             return final_mp4, "liveportrait_gpu"
 
     # OpenCV Motion + Cut + Subject Matte + Reinhard Color Transfer Engine (works on every PC & GPU/CPU!)
@@ -252,6 +378,15 @@ def synthesize_ai_video(
     src_frames, src_is_image = _load_source_frames(source_visual, max_frames=240)
     src_rgba = _extract_subject_rgba(src_frames[0]) if src_is_image else None
 
+    # Optional transparent PNG title card (e.g. Ghost Train logo)
+    title_bgra: np.ndarray | None = None
+    if title_card is not None and title_card.exists():
+        tc = cv2.imread(str(title_card), cv2.IMREAD_UNCHANGED)
+        if tc is not None and tc.ndim == 3:
+            if tc.shape[2] == 3:
+                tc = np.dstack([tc, np.full(tc.shape[:2], 255, dtype=np.uint8)])
+            title_bgra = tc
+
     raw_video = work_dir / "synth_silent.mp4"
     writer = cv2.VideoWriter(str(raw_video), cv2.VideoWriter_fourcc(*"mp4v"), fps, (out_w, out_h))
 
@@ -261,6 +396,7 @@ def synthesize_ai_video(
     dy_smooth = 0.0
     zoom_smooth = 1.0
     scene_idx = 0
+    is_monochrome_ref: bool | None = None
 
     # Precompute note timestamps for OtoMAD rhythm cuts
     note_starts = [n["start"] for n in notes]
@@ -274,6 +410,12 @@ def synthesize_ai_video(
         ref_resized = _fit_cover(ref_frame, out_w, out_h)
         ref_small = cv2.resize(ref_resized, (160, 90))
         gray = cv2.cvtColor(ref_small, cv2.COLOR_BGR2GRAY)
+
+        if is_monochrome_ref is None:
+            hsv = cv2.cvtColor(ref_small, cv2.COLOR_BGR2HSV)
+            is_monochrome_ref = float(np.mean(hsv[:, :, 1])) < 24.0
+
+        use_1930s_cartoon = visual_style == "cartoon_1930s" or (visual_style == "auto" and bool(is_monochrome_ref))
 
         # Estimate global optical-flow camera/head displacement from reference video
         if prev_gray is not None:
@@ -293,7 +435,65 @@ def synthesize_ai_video(
 
         t_sec = f_idx / fps
 
-        if mode == "otomad_video":
+        if mode == "mv_stage_otomad":
+            # Keep official MV animated background razor-sharp and place rhythm-synced subject center-stage!
+            canvas = ref_resized.copy()
+            note_idx = sum(1 for s in note_starts if s <= t_sec)
+            time_since_note = t_sec - note_starts[note_idx - 1] if note_idx > 0 else 1.0
+            hit_env = float(np.exp(-max(0.0, time_since_note) * 11.0))
+
+            # Pick frame (or portrait) + apply 1930s monochrome ink styling if Ghost Train / B&W MV
+            if src_is_image and src_rgba is not None:
+                fg_bgr = src_rgba[:, :, :3].copy()
+                fg_a = src_rgba[:, :, 3].copy()
+            else:
+                s_frm = src_frames[(f_idx + note_idx * 5) % len(src_frames)]
+                fg_bgra_tmp = _extract_subject_rgba(s_frm)
+                fg_bgr = fg_bgra_tmp[:, :, :3]
+                fg_a = fg_bgra_tmp[:, :, 3]
+
+            if use_1930s_cartoon:
+                fg_bgr = _apply_cartoon_1930s_ink(fg_bgr, add_grain=True, seed=f_idx)
+            else:
+                fg_bgr = _reinhard_color_transfer(fg_bgr, ref_resized, strength=color_match_strength)
+
+            # Alternating horizontal mirror flip on every vocal note!
+            if note_idx % 2 == 1:
+                fg_bgr = cv2.flip(fg_bgr, 1)
+                fg_a = cv2.flip(fg_a, 1)
+
+            # Cartoon squash & stretch bounce synced to note hits + subtle continuous subway sway
+            squash_x = 1.0 + 0.09 * hit_env
+            stretch_y = 1.0 - 0.06 * hit_env + 0.04 * float(np.sin(t_sec * 12.5))
+            base_h = int(out_h * 0.72)
+            aspect = fg_bgr.shape[1] / max(1.0, float(fg_bgr.shape[0]))
+            tw = max(32, int(base_h * aspect * squash_x))
+            th = max(32, int(base_h * stretch_y))
+            if tw > int(out_w * 0.72):
+                tw = int(out_w * 0.72)
+                th = max(32, int(tw / max(0.2, aspect)))
+
+            fg_res_bgr = cv2.resize(fg_bgr, (tw, th), interpolation=cv2.INTER_LINEAR)
+            fg_res_a = cv2.resize(fg_a, (tw, th), interpolation=cv2.INTER_LINEAR)
+
+            # Add bold 1930s cartoon black ink silhouette border around subject alpha
+            if use_1930s_cartoon:
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+                dilated = cv2.dilate(fg_res_a, kernel, iterations=1)
+                outline_mask = cv2.subtract(dilated, fg_res_a)
+                fg_res_bgr = np.where(outline_mask[:, :, None] > 40, np.array([14, 14, 14], dtype=np.uint8), fg_res_bgr)
+                fg_res_a = np.maximum(fg_res_a, dilated)
+
+            # Rhythmic lean & subway bounce position
+            tilt_deg = (4.5 if note_idx % 2 == 0 else -4.5) * hit_env + 1.8 * float(np.sin(t_sec * 6.0))
+            rot_m = cv2.getRotationMatrix2D((tw * 0.5, th * 0.5), tilt_deg, 1.0)
+            fg_rot_bgr = cv2.warpAffine(fg_res_bgr, rot_m, (tw, th), borderValue=(0, 0, 0))
+            fg_rot_a = cv2.warpAffine(fg_res_a, rot_m, (tw, th), borderValue=0)
+
+            cx = int(out_w * 0.5 + dx_smooth * 0.45 + 14.0 * np.sin(t_sec * 5.2))
+            cy = int(out_h * 0.62 - 22.0 * hit_env + dy_smooth * 0.35)
+            _blend_rgba_centered(canvas, np.dstack([fg_rot_bgr, fg_rot_a]), cx, cy, alpha_mul=1.0)
+        elif mode == "otomad_video":
             # Count how many melody notes have passed -> alternating flip + zoom hit + scene jump!
             note_idx = sum(1 for s in note_starts if s <= t_sec)
             time_since_note = t_sec - note_starts[note_idx - 1] if note_idx > 0 else 1.0
@@ -308,12 +508,14 @@ def synthesize_ai_video(
             angle = (2.8 if note_idx % 2 == 0 else -2.8) * np.exp(-max(0.0, time_since_note) * 10.0)
             M = cv2.getRotationMatrix2D((out_w * 0.5, out_h * 0.5), angle, punch)
             canvas = cv2.warpAffine(canvas, M, (out_w, out_h), borderMode=cv2.BORDER_REFLECT101)
-            canvas = _reinhard_color_transfer(canvas, ref_resized, strength=color_match_strength * 0.75)
+            if use_1930s_cartoon:
+                canvas = _apply_cartoon_1930s_ink(canvas, add_grain=True, seed=f_idx)
+            else:
+                canvas = _reinhard_color_transfer(canvas, ref_resized, strength=color_match_strength * 0.75)
         elif src_is_image and src_rgba is not None:
             # Composite extracted foreground character/person onto reference video scene,
             # driven by reference optical-flow motion + audio rhythm breathing + Lab color match!
             canvas = ref_resized.copy()
-            # Slightly soften reference background so composited character blends cinematically
             canvas = cv2.GaussianBlur(canvas, (7, 7), 0)
 
             sub_h, sub_w = src_rgba.shape[:2]
@@ -324,27 +526,17 @@ def synthesize_ai_video(
                 target_h = max(16, int(sub_h * (target_w / max(1, sub_w))))
 
             sub_res = cv2.resize(src_rgba, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
-            sub_bgr = _reinhard_color_transfer(sub_res[:, :, :3], ref_resized, strength=color_match_strength)
-            sub_alpha = (sub_res[:, :, 3:4].astype(np.float32) / 255.0)
-
-            cx = int(out_w * 0.5 + dx_smooth)
-            cy = int(out_h * 0.54 + dy_smooth)
-            x1 = cx - target_w // 2
-            y1 = cy - target_h // 2
-
-            # Clip ROI safely to frame bounds
-            sx1 = max(0, -x1)
-            sy1 = max(0, -y1)
-            dx1 = max(0, x1)
-            dy1 = max(0, y1)
-            copy_w = min(target_w - sx1, out_w - dx1)
-            copy_h = min(target_h - sy1, out_h - dy1)
-            if copy_w > 0 and copy_h > 0:
-                roi_bg = canvas[dy1 : dy1 + copy_h, dx1 : dx1 + copy_w].astype(np.float32)
-                roi_fg = sub_bgr[sy1 : sy1 + copy_h, sx1 : sx1 + copy_w].astype(np.float32)
-                roi_a = sub_alpha[sy1 : sy1 + copy_h, sx1 : sx1 + copy_w]
-                blended = roi_fg * roi_a + roi_bg * (1.0 - roi_a)
-                canvas[dy1 : dy1 + copy_h, dx1 : dx1 + copy_w] = np.clip(blended, 0, 255).astype(np.uint8)
+            sub_bgr = (
+                _apply_cartoon_1930s_ink(sub_res[:, :, :3], add_grain=True, seed=f_idx)
+                if use_1930s_cartoon
+                else _reinhard_color_transfer(sub_res[:, :, :3], ref_resized, strength=color_match_strength)
+            )
+            _blend_rgba_centered(
+                canvas,
+                np.dstack([sub_bgr, sub_res[:, :, 3]]),
+                int(out_w * 0.5 + dx_smooth),
+                int(out_h * 0.54 + dy_smooth),
+            )
         else:
             # Source is a video: match reference cuts, optical-flow camera motion & Lab color grading!
             s_frame = src_frames[(f_idx + scene_idx * 17) % len(src_frames)]
@@ -356,7 +548,21 @@ def synthesize_ai_video(
                 ]
             )
             canvas = cv2.warpAffine(canvas, M, (out_w, out_h), borderMode=cv2.BORDER_REFLECT101)
-            canvas = _reinhard_color_transfer(canvas, ref_resized, strength=color_match_strength)
+            canvas = (
+                _apply_cartoon_1930s_ink(canvas, add_grain=True, seed=f_idx)
+                if use_1930s_cartoon
+                else _reinhard_color_transfer(canvas, ref_resized, strength=color_match_strength)
+            )
+
+        # Optional opening official title card pop-in at top banner (first 2.2s, never covers face)
+        if title_bgra is not None and t_sec < 2.3:
+            pop = min(1.0, t_sec / 0.28)
+            fade = min(1.0, max(0.0, (2.3 - t_sec) / 0.45))
+            scale_tc = (0.21 + 0.04 * np.sin(pop * np.pi * 0.5)) * (out_w / max(1, title_bgra.shape[1]))
+            tc_w = max(32, int(title_bgra.shape[1] * scale_tc))
+            tc_h = max(32, int(title_bgra.shape[0] * scale_tc))
+            tc_res = cv2.resize(title_bgra, (tc_w, tc_h), interpolation=cv2.INTER_AREA)
+            _blend_rgba_centered(canvas, tc_res, out_w // 2, int(out_h * 0.13), alpha_mul=fade * 0.96)
 
         writer.write(canvas)
         f_idx += 1
@@ -367,10 +573,20 @@ def synthesize_ai_video(
     if on_progress:
         on_progress("FFmpeg H.264/AAC 최종 고화질 MP4 인코딩 중...")
 
-    _mux_video_and_audio(raw_video, mastered_audio_wav, final_mp4)
+    _mux_video_and_audio(
+        raw_video,
+        mastered_audio_wav,
+        final_mp4,
+        overlay_video=overlay_video,
+        out_size=(out_w, out_h),
+    )
     engine_label = (
-        "otomad_rhythm_opencv"
-        if mode == "otomad_video"
-        else ("rembg_motion_clone" if HAS_REMBG and src_is_image else "opencv_motion_color_clone")
+        "mv_stage_1930s_cartoon_otomad"
+        if mode == "mv_stage_otomad"
+        else (
+            "otomad_rhythm_opencv"
+            if mode == "otomad_video"
+            else ("rembg_motion_clone" if HAS_REMBG and src_is_image else "opencv_motion_color_clone")
+        )
     )
     return final_mp4, engine_label
