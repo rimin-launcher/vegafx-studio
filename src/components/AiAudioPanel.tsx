@@ -1,4 +1,4 @@
-import { Activity, AudioWaveform, Music, Sliders, Sparkles, Volume2, Wand2, Zap } from 'lucide-react'
+import { Activity, AudioWaveform, Clapperboard, Music, Sliders, Sparkles, Volume2, Wand2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { AI_AUDIO_MODES } from '../engine/aiAudioEngine'
 import type { AiAudioMode, EditorProject, TimelineClip } from '../types/editor'
@@ -11,6 +11,7 @@ interface AiAudioPanelProps {
   onChangeDuckingDepth: (depthDb: number) => void
   onRunAiMixAll: () => void
   onOpenVocalShifter: () => void
+  onOpenAutoClone?: () => void
   onApplyAiToClip: (clipId: string, mode: AiAudioMode) => void
   onApplyBeatReactive: (clipId: string, intensity: number) => void
 }
@@ -23,6 +24,7 @@ export function AiAudioPanel({
   onChangeDuckingDepth,
   onRunAiMixAll,
   onOpenVocalShifter,
+  onOpenAutoClone,
   onApplyAiToClip,
   onApplyBeatReactive,
 }: AiAudioPanelProps) {
@@ -41,6 +43,31 @@ export function AiAudioPanel({
 
   return (
     <div className="panel-scroll">
+      {/* Featured AI Reference Video Auto-Clone / Auto-Remake Studio */}
+      {onOpenAutoClone && (
+        <section className="ai-section" style={{ borderColor: 'rgba(46, 149, 234, 0.45)' }}>
+          <div className="ai-section-head">
+            <span className="ai-section-title">
+              <Clapperboard size={13} color="#2e95ea" />
+              AI 원본영상 자동 합성 제작
+            </span>
+            <span className="tag-pill ai">v1.3 AUTO</span>
+          </div>
+          <p style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--text-secondary)' }}>
+            원본(레퍼런스) 영상을 업로드하면 컷·색감·모션·멜로디를 분석해 내 소스로 자동 제작합니다.
+          </p>
+          <button
+            id="btn-open-autoclone-panel"
+            className="btn btn-primary"
+            onClick={onOpenAutoClone}
+            style={{ width: '100%', height: 32 }}
+          >
+            <Clapperboard size={13} />
+            AI 원본영상 자동 제작 열기
+          </button>
+        </section>
+      )}
+
       {/* Featured VocalShifter / OtoMAD Pitch-Singing Synthesizer */}
       <section className="ai-section" style={{ borderColor: 'rgba(226, 163, 54, 0.42)' }}>
         <div className="ai-section-head">

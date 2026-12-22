@@ -69,7 +69,7 @@ export function TopBar({
             <circle cx="17.5" cy="15.5" r="2.1" fill="#e2a336" />
           </svg>
           <h1>VegaFX Studio</h1>
-          <span className="brand-badge">{isElectron ? 'DESKTOP' : 'STUDIO'}</span>
+          <span className="brand-badge">{isElectron ? 'DESKTOP v1.3' : 'v1.3'}</span>
         </div>
 
         <div className="topbar-divider" />

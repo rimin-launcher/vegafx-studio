@@ -904,6 +904,10 @@ export function App() {
                 stopPlayback()
                 setShowVocalShifter(true)
               }}
+              onOpenAutoClone={() => {
+                stopPlayback()
+                setShowAutoClone(true)
+              }}
               onApplyAiToClip={handleApplyAiToClip}
               onApplyBeatReactive={handleApplyBeatReactive}
             />
