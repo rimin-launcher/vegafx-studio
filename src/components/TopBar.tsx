@@ -3,6 +3,7 @@ import {
   Film,
   FolderOpen,
   Layers,
+  Music,
   Plus,
   Redo2,
   Save,
@@ -29,6 +30,7 @@ interface TopBarProps {
   onAddShape: () => void
   onLoadDemo: () => void
   onRunAiMixAll: () => void
+  onOpenVocalShifter: () => void
   onOpenExport: () => void
   onSwitchToMobile: () => void
   isElectron: boolean
@@ -49,6 +51,7 @@ export function TopBar({
   onAddShape,
   onLoadDemo,
   onRunAiMixAll,
+  onOpenVocalShifter,
   onOpenExport,
   onSwitchToMobile,
   isElectron,
@@ -130,12 +133,21 @@ export function TopBar({
         <div className="topbar-divider" />
 
         <button
-          id="btn-topbar-ai-mix"
+          id="btn-topbar-vocalshifter"
           className="btn btn-sm btn-ai"
+          onClick={onOpenVocalShifter}
+          title="소스의 음성을 노래 멜로디에 맞춰 피치 합성 (VocalShifter / 음MAD 스타일)"
+        >
+          <Music size={13} />AI 음조절
+        </button>
+
+        <button
+          id="btn-topbar-ai-mix"
+          className="btn btn-sm"
           onClick={onRunAiMixAll}
           title="모든 음원 분석 후 EQ·라우드니스 최적화 및 보컬 구간 오토 덕킹 적용"
         >
-          <Wand2 size={13} />AI 자동 음조절
+          <Wand2 size={13} />AI 믹싱
         </button>
 
         <button

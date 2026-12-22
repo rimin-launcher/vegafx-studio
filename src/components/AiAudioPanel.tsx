@@ -1,4 +1,4 @@
-import { Activity, AudioWaveform, Sliders, Sparkles, Volume2, Wand2, Zap } from 'lucide-react'
+import { Activity, AudioWaveform, Music, Sliders, Sparkles, Volume2, Wand2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { AI_AUDIO_MODES } from '../engine/aiAudioEngine'
 import type { AiAudioMode, EditorProject, TimelineClip } from '../types/editor'
@@ -10,6 +10,7 @@ interface AiAudioPanelProps {
   onChangeTargetLufs: (lufs: number) => void
   onChangeDuckingDepth: (depthDb: number) => void
   onRunAiMixAll: () => void
+  onOpenVocalShifter: () => void
   onApplyAiToClip: (clipId: string, mode: AiAudioMode) => void
   onApplyBeatReactive: (clipId: string, intensity: number) => void
 }
@@ -21,6 +22,7 @@ export function AiAudioPanel({
   onChangeTargetLufs,
   onChangeDuckingDepth,
   onRunAiMixAll,
+  onOpenVocalShifter,
   onApplyAiToClip,
   onApplyBeatReactive,
 }: AiAudioPanelProps) {
@@ -39,6 +41,29 @@ export function AiAudioPanel({
 
   return (
     <div className="panel-scroll">
+      {/* Featured VocalShifter / OtoMAD Pitch-Singing Synthesizer */}
+      <section className="ai-section" style={{ borderColor: 'rgba(226, 163, 54, 0.42)' }}>
+        <div className="ai-section-head">
+          <span className="ai-section-title">
+            <Music size={13} color="#e2a336" />
+            AI 음조절 (멜로디 따라부르기)
+          </span>
+          <span className="tag-pill ai">VocalShifter</span>
+        </div>
+        <p style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--text-secondary)' }}>
+          소스 영상·대사의 음성을 노래 멜로디 음정(F0)에 맞춰 피치 합성합니다. 피아노 롤 편집, 평탄화, 바이브라토, 포먼트(FOR)·부드러움(BRE) 지원.
+        </p>
+        <button
+          id="btn-open-vocalshifter-panel"
+          className="btn btn-ai"
+          onClick={onOpenVocalShifter}
+          style={{ width: '100%', height: 32 }}
+        >
+          <Music size={13} />
+          AI 음조절 피아노 롤 열기
+        </button>
+      </section>
+
       {/* Global AI Mastering Engine */}
       <section className="ai-section">
         <div className="ai-section-head">

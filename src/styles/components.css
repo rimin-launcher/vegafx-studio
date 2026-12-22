@@ -1105,3 +1105,139 @@
   padding: 20px 12px;
   line-height: 1.55;
 }
+
+/* VocalShifter / OtoMAD Piano Roll AI Pitch-Tuning Studio */
+.vocalshifter-card {
+  width: 920px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+}
+
+.vocalshifter-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.vs-top-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.vs-field select {
+  width: 100%;
+  height: 28px;
+}
+
+.vs-piano-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vs-pianoroll-wrap {
+  background: #0d1016;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.vs-pianoroll-svg {
+  display: block;
+  width: 100%;
+  height: 224px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.vs-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--bg-well);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vs-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vs-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.vs-params-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vs-param-box {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.vs-param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.vs-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  background: rgba(226, 163, 54, 0.1);
+  border: 1px solid rgba(226, 163, 54, 0.32);
+  font-size: 11px;
+  color: #f4d28b;
+}
+
+@media (max-width: 760px) {
+  .vs-top-grid {
+    grid-template-columns: 1fr;
+  }
+  .vs-params-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vs-pianoroll-svg {
+    height: 176px;
+  }
+}
+

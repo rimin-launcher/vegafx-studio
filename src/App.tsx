@@ -7,6 +7,7 @@ import { MobileStudioShell } from './components/MobileStudioShell'
 import { PreviewMonitor } from './components/PreviewMonitor'
 import { TimelinePanel } from './components/TimelinePanel'
 import { TopBar } from './components/TopBar'
+import { VocalShifterModal } from './components/VocalShifterModal'
 import { studioAudioEngine } from './engine/audioEngine'
 import { buildDemoProject, createEmptyProject } from './engine/demoGenerator'
 import { getProjectDuration } from './engine/exportEngine'
@@ -57,6 +58,7 @@ export function App() {
   const [showGraphEditor, setShowGraphEditor] = useState(false)
   const [graphProperty, setGraphProperty] = useState<AnimatableProperty>('posY')
   const [showExportModal, setShowExportModal] = useState(false)
+  const [showVocalShifter, setShowVocalShifter] = useState(false)
 
   // Responsive layout mode: auto-activates Mobile Touch Studio on Android or viewports <= 900px
   const [layoutOverride, setLayoutOverride] = useState<'auto' | 'mobile' | 'desktop'>('auto')
@@ -626,6 +628,28 @@ export function App() {
         />
       )}
 
+      {showVocalShifter && (
+        <VocalShifterModal
+          project={project}
+          initialSourceClipId={selectedClipId}
+          onClose={() => setShowVocalShifter(false)}
+          onApplyResult={({ asset, audioClip, syncedVideoClips, notesCount }) => {
+            commitProjectChange((prev) => ({
+              ...prev,
+              assets: [...prev.assets, asset],
+              clips: [...prev.clips, audioClip, ...syncedVideoClips],
+            }))
+            setSelectedClipId(audioClip.id)
+            showToast(
+              `AI 음조절 합성 완료: "${asset.name}" (${notesCount}개 멜로디 음정 싱크${
+                syncedVideoClips.length > 0 ? ` + 영상 ${syncedVideoClips.length}컷 생성` : ''
+              })`,
+              true
+            )
+          }}
+        />
+      )}
+
       {toast && (
         <div
           className={`studio-toast ${toast.isAi ? 'ai' : ''} ${isMobileLayout ? 'mobile-toast' : ''}`}
@@ -696,6 +720,10 @@ export function App() {
           }}
           onSaveProject={() => void handleSaveProject()}
           onRunAiMixAll={handleRunAiMixAll}
+          onOpenVocalShifter={() => {
+            stopPlayback()
+            setShowVocalShifter(true)
+          }}
           onOpenExport={() => {
             stopPlayback()
             setShowExportModal(true)
@@ -808,6 +836,10 @@ export function App() {
           showToast('데모 멀티트랙 프로젝트(크로마키 · 키프레임 · 120BPM 음원 · 나레이션)를 불러왔습니다.', true)
         }}
         onRunAiMixAll={handleRunAiMixAll}
+        onOpenVocalShifter={() => {
+          stopPlayback()
+          setShowVocalShifter(true)
+        }}
         onOpenExport={() => {
           stopPlayback()
           setShowExportModal(true)
@@ -844,6 +876,10 @@ export function App() {
                 setProject((p) => ({ ...p, aiDuckingDepthDb: depthDb }))
               }
               onRunAiMixAll={handleRunAiMixAll}
+              onOpenVocalShifter={() => {
+                stopPlayback()
+                setShowVocalShifter(true)
+              }}
               onApplyAiToClip={handleApplyAiToClip}
               onApplyBeatReactive={handleApplyBeatReactive}
             />

@@ -27,6 +27,7 @@ interface MediaEffectsPanelProps {
   onChangeTargetLufs: (lufs: number) => void
   onChangeDuckingDepth: (depthDb: number) => void
   onRunAiMixAll: () => void
+  onOpenVocalShifter: () => void
   onApplyAiToClip: (clipId: string, mode: AiAudioMode) => void
   onApplyBeatReactive: (clipId: string, intensity: number) => void
 }
@@ -44,6 +45,7 @@ export function MediaEffectsPanel({
   onChangeTargetLufs,
   onChangeDuckingDepth,
   onRunAiMixAll,
+  onOpenVocalShifter,
   onApplyAiToClip,
   onApplyBeatReactive,
 }: MediaEffectsPanelProps) {
@@ -223,6 +225,7 @@ export function MediaEffectsPanel({
           onChangeTargetLufs={onChangeTargetLufs}
           onChangeDuckingDepth={onChangeDuckingDepth}
           onRunAiMixAll={onRunAiMixAll}
+          onOpenVocalShifter={onOpenVocalShifter}
           onApplyAiToClip={onApplyAiToClip}
           onApplyBeatReactive={onApplyBeatReactive}
         />

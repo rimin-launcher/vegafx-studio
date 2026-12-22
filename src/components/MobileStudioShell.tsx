@@ -6,6 +6,7 @@ import {
   LineChart,
   Magnet,
   Monitor,
+  Music,
   Redo2,
   Save,
   Scissors,
@@ -62,6 +63,7 @@ interface MobileStudioShellProps {
   onLoadDemo: () => void
   onSaveProject: () => void
   onRunAiMixAll: () => void
+  onOpenVocalShifter: () => void
   onOpenExport: () => void
   onTogglePlay: () => void
   onSeek: (time: number) => void
@@ -149,12 +151,12 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
             <Redo2 size={14} />
           </button>
           <button
-            id="mob-btn-ai-mix"
+            id="mob-btn-vocalshifter"
             className="btn btn-sm btn-ai"
-            onClick={props.onRunAiMixAll}
-            title="AI 전체 오디오 자동 믹싱 & 오토 덕킹"
+            onClick={props.onOpenVocalShifter}
+            title="AI 음조절 피아노 롤 (노래 멜로디 피치 합성)"
           >
-            <Wand2 size={13} />AI 믹싱
+            <Music size={13} />AI 음조절
           </button>
           <button
             id="mob-btn-export"
@@ -196,6 +198,13 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
       <div className="mobile-quick-strip" role="toolbar" aria-label="빠른 모바일 편집 도구">
         <button id="mob-quick-import" className="btn btn-sm" onClick={props.onImportMedia}>
           <Film size={12} />+미디어
+        </button>
+        <button
+          id="mob-btn-ai-mix"
+          className="btn btn-sm"
+          onClick={props.onRunAiMixAll}
+        >
+          <Wand2 size={12} />AI 믹싱
         </button>
         <button
           id="mob-quick-split"
@@ -298,6 +307,7 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
                 onChangeTargetLufs={props.onChangeTargetLufs}
                 onChangeDuckingDepth={props.onChangeDuckingDepth}
                 onRunAiMixAll={props.onRunAiMixAll}
+                onOpenVocalShifter={props.onOpenVocalShifter}
                 onApplyAiToClip={props.onApplyAiToClip}
                 onApplyBeatReactive={props.onApplyBeatReactive}
               />
@@ -311,6 +321,7 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
                 onChangeTargetLufs={props.onChangeTargetLufs}
                 onChangeDuckingDepth={props.onChangeDuckingDepth}
                 onRunAiMixAll={props.onRunAiMixAll}
+                onOpenVocalShifter={props.onOpenVocalShifter}
                 onApplyAiToClip={props.onApplyAiToClip}
                 onApplyBeatReactive={props.onApplyBeatReactive}
               />

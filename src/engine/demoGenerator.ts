@@ -75,6 +75,13 @@ function synthesizeBgmBuffer(ctx: AudioContext, durationSec = 14): AudioBuffer {
 
   const beatDur = 0.5 // 120 BPM
   const chordRoots = [110.0, 130.81, 146.83, 98.0] // A2, C3, D3, G2
+  // Recognizable catchy synth melody (MIDI notes per half-beat) so AI 음조절 extracts crisp notes!
+  const melodyMidi = [
+    69, 69, 72, 74, 76, 76, 74, 72, // A4 A4 C5 D5 E5 E5 D5 C5
+    67, 67, 69, 72, 74, 74, 72, 69, // G4 G4 A4 C5 D5 D5 C5 A4
+    65, 65, 69, 72, 76, 74, 72, 69, // F4 F4 A4 C5 E5 D5 C5 A4
+    67, 71, 74, 76, 74, 72, 71, 69, // G4 B4 D5 E5 D5 C5 B4 A4
+  ]
 
   for (let i = 0; i < len; i++) {
     const t = i / sr
@@ -86,15 +93,15 @@ function synthesizeBgmBuffer(ctx: AudioContext, durationSec = 14): AudioBuffer {
     // Punchy 4-on-the-floor kick drum
     const kickEnv = Math.exp(-beatPhase * 18)
     const kickFreq = 46 + 110 * Math.exp(-beatPhase * 28)
-    const kick = Math.sin(2 * Math.PI * kickFreq * (t % beatDur)) * kickEnv * 0.52
+    const kick = Math.sin(2 * Math.PI * kickFreq * (t % beatDur)) * kickEnv * 0.42
 
     // Snare clap on beats 2 and 4
     let snare = 0
-    if (beatIndex % 2 === 1 && beatPhase < 0.28) {
-      const snEnv = Math.exp(-beatPhase * 24)
+    if (beatIndex % 2 === 1 && beatPhase < 0.25) {
+      const snEnv = Math.exp(-beatPhase * 26)
       const noise = Math.sin(i * 12.9898) * 43758.5453
       const white = (noise - Math.floor(noise)) * 2 - 1
-      snare = white * snEnv * 0.22
+      snare = white * snEnv * 0.16
     }
 
     // Crisp offbeat hi-hat
@@ -103,31 +110,34 @@ function synthesizeBgmBuffer(ctx: AudioContext, durationSec = 14): AudioBuffer {
     if (halfPhase < 0.08) {
       const hEnv = Math.exp(-halfPhase * 55)
       const pseudo = Math.sin(i * 78.233) * 43758.5453
-      hat = ((pseudo - Math.floor(pseudo)) * 2 - 1) * hEnv * 0.11
+      hat = ((pseudo - Math.floor(pseudo)) * 2 - 1) * hEnv * 0.08
     }
 
     // Warm stereo synth pad chord
     const padEnv = 0.65 + 0.35 * Math.sin(t * Math.PI * 0.5)
     const padL =
-      (Math.sin(2 * Math.PI * root * 2 * t) * 0.16 +
-        Math.sin(2 * Math.PI * root * 2.5 * t) * 0.11 +
-        Math.sin(2 * Math.PI * root * 3 * t) * 0.08) *
+      (Math.sin(2 * Math.PI * root * 2 * t) * 0.11 +
+        Math.sin(2 * Math.PI * root * 2.5 * t) * 0.08) *
       padEnv
     const padR =
-      (Math.sin(2 * Math.PI * (root * 2 + 0.7) * t) * 0.16 +
-        Math.sin(2 * Math.PI * (root * 2.5 - 0.5) * t) * 0.11 +
-        Math.sin(2 * Math.PI * (root * 3 + 0.4) * t) * 0.08) *
+      (Math.sin(2 * Math.PI * (root * 2 + 0.7) * t) * 0.11 +
+        Math.sin(2 * Math.PI * (root * 2.5 - 0.5) * t) * 0.08) *
       padEnv
 
-    // Subtle arpeggio sparkle
-    const step = Math.floor(t / (beatDur * 0.5)) % 4
-    const arpMult = [2, 3, 4, 3][step]
-    const arpPhase = (t % (beatDur * 0.5)) / (beatDur * 0.5)
-    const arp = Math.sin(2 * Math.PI * root * arpMult * t) * Math.exp(-arpPhase * 7) * 0.1
+    // Clear foreground synth lead melody (ideal guide track for AI 음조절 / VocalShifter!)
+    const noteDur = beatDur * 0.75
+    const noteStep = Math.floor(t / noteDur) % melodyMidi.length
+    const notePhase = (t % noteDur) / noteDur
+    const leadHz = 440 * Math.pow(2, (melodyMidi[noteStep] - 69) / 12)
+    const leadEnv = Math.min(1, notePhase / 0.06) * Math.exp(-notePhase * 2.2)
+    const lead =
+      (Math.sin(2 * Math.PI * leadHz * t) * 0.34 +
+        Math.sin(2 * Math.PI * leadHz * 2 * t) * 0.12) *
+      leadEnv
 
     const fadeOut = t > durationSec - 0.5 ? (durationSec - t) / 0.5 : 1
-    left[i] = Math.max(-0.95, Math.min(0.95, (kick + snare + hat + padL + arp) * fadeOut))
-    right[i] = Math.max(-0.95, Math.min(0.95, (kick + snare + hat + padR - arp * 0.6) * fadeOut))
+    left[i] = Math.max(-0.95, Math.min(0.95, (kick + snare + hat + padL + lead) * fadeOut))
+    right[i] = Math.max(-0.95, Math.min(0.95, (kick + snare + hat + padR + lead * 0.96) * fadeOut))
   }
 
   return buffer

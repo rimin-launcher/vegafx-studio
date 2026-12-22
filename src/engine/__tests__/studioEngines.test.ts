@@ -237,3 +237,97 @@ describe('NLE Timeline Split and Ripple Delete Operations', () => {
     expect(next.clips.find((c) => c.id === 'c')?.startTime).toBe(3)
   })
 })
+
+describe('VocalShifter / OtoMAD Pitch Detection and Melody Synthesis Engine', () => {
+  it('estimates exact fundamental frequencies via YIN pitch detector', async () => {
+    const { estimatePitchYin, midiToNoteName } = await import('../vocalShifterEngine')
+    const sr = 22050
+    const makeTone = (hz: number) => {
+      const buf = new Float32Array(1024)
+      for (let i = 0; i < buf.length; i++) {
+        // Fundamental + 2nd harmonic (tests true F0 recovery rather than harmonic confusion)
+        buf[i] = Math.sin(2 * Math.PI * hz * (i / sr)) * 0.6 + Math.sin(2 * Math.PI * hz * 2 * (i / sr)) * 0.35
+      }
+      return buf
+    }
+
+    const a4 = estimatePitchYin(makeTone(440), sr)
+    expect(a4.hz).toBeGreaterThan(436)
+    expect(a4.hz).toBeLessThan(444)
+
+    const c4 = estimatePitchYin(makeTone(261.63), sr)
+    expect(c4.hz).toBeGreaterThan(258)
+    expect(c4.hz).toBeLessThan(265)
+    expect(midiToNoteName(60)).toBe('C4')
+    expect(midiToNoteName(69)).toBe('A4')
+  })
+
+  it('extracts a multi-note melody and pitch-shifts a flat 220Hz source voice to sing 440Hz (A4)', async () => {
+    const {
+      DEFAULT_VOCAL_SHIFTER_PARAMS,
+      computeMedianVoicedHz,
+      extractPitchContour,
+      segmentContourToNotes,
+      synthesizeVocalShifterSamples,
+    } = await import('../vocalShifterEngine')
+
+    const sr = 22050
+    const durSec = 1.6
+    const len = Math.floor(sr * durSec)
+    const srcVoice = new Float32Array(len)
+    const guideMelody = new Float32Array(len)
+
+    for (let i = 0; i < len; i++) {
+      const t = i / sr
+      // Flat monotone 220Hz (A3) source voice with vocal harmonic richness
+      srcVoice[i] =
+        Math.sin(2 * Math.PI * 220 * t) * 0.55 + Math.sin(2 * Math.PI * 440 * t) * 0.2
+      // Guide melody: 0.0–0.8s @ 330Hz (E4), 0.8–1.6s @ 440Hz (A4)
+      const gHz = t < 0.8 ? 329.63 : 440.0
+      guideMelody[i] = Math.sin(2 * Math.PI * gHz * t) * 0.6
+    }
+
+    const srcContour = extractPitchContour(srcVoice, sr, { hopSec: 0.03, isolateMelody: false })
+    const guideContour = extractPitchContour(guideMelody, sr, { hopSec: 0.03, isolateMelody: false })
+    const notes = segmentContourToNotes(guideContour, 0.15)
+    expect(notes.length).toBeGreaterThanOrEqual(2)
+
+    // Mode A: Pitch Transfer (VocalShifter PIT paste)
+    const { samples: tuned } = synthesizeVocalShifterSamples({
+      sourceSamples: srcVoice,
+      sampleRate: sr,
+      sourceContour: srcContour,
+      targetContour: guideContour,
+      settings: {
+        ...DEFAULT_VOCAL_SHIFTER_PARAMS,
+        mode: 'pitch_transfer',
+        pitchStrength: 1.0,
+        flattenAmount: 1.0,
+        vibratoDepth: 0,
+        breathiness: 0,
+      },
+    })
+
+    // Measure synthesized pitch in second half (0.95s..1.45s): should sing near 440Hz (A4)!
+    const secondHalf = tuned.subarray(Math.floor(0.95 * sr), Math.floor(1.45 * sr))
+    const sungContour = extractPitchContour(secondHalf, sr, { hopSec: 0.03, isolateMelody: false })
+    const sungMedianHz = computeMedianVoicedHz(sungContour)
+    expect(sungMedianHz).toBeGreaterThan(415)
+    expect(sungMedianHz).toBeLessThan(465)
+
+    // Mode B: OtoMAD Note Sampler produces audible pitched output with detected notes
+    const { samples: otomadOut, notesUsed } = synthesizeVocalShifterSamples({
+      sourceSamples: srcVoice,
+      sampleRate: sr,
+      sourceContour: srcContour,
+      targetContour: guideContour,
+      settings: {
+        ...DEFAULT_VOCAL_SHIFTER_PARAMS,
+        mode: 'otomad_sampler',
+      },
+    })
+    expect(notesUsed.length).toBeGreaterThanOrEqual(2)
+    expect(otomadOut.length).toBeGreaterThan(sr)
+  })
+})
+
