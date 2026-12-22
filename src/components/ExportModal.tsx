@@ -1,6 +1,7 @@
 import { CheckCircle2, Download, Film, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { exportProjectVideo, getProjectDuration } from '../engine/exportEngine'
+import { getRuntimePlatform } from '../engine/mobileBridge'
 import type { EditorProject, ExportOptions, ExportProgress } from '../types/editor'
 
 interface ExportModalProps {
@@ -32,6 +33,7 @@ export function ExportModal({ project, onClose, onExportComplete }: ExportModalP
   const abortRef = useRef<AbortController | null>(null)
 
   const totalDuration = getProjectDuration(project)
+  const runtimePlatform = getRuntimePlatform()
 
   useEffect(() => {
     if (window.electronAPI?.isElectron) {
@@ -96,8 +98,12 @@ export function ExportModal({ project, onClose, onExportComplete }: ExportModalP
         <div className="modal-body">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5 }}>
             <span style={{ color: 'var(--text-secondary)' }}>인코딩 백엔드</span>
-            <span className={`tag-pill ${ffmpegAvailable ? 'green' : 'ai'}`}>
-              {ffmpegAvailable ? 'Electron 네이티브 FFmpeg (H.264 / VP9)' : '브라우저 MediaRecorder (WebM / MP4)'}
+            <span className={`tag-pill ${ffmpegAvailable || runtimePlatform === 'android' ? 'green' : 'ai'}`}>
+              {ffmpegAvailable
+                ? 'Electron 네이티브 FFmpeg (H.264 / VP9)'
+                : runtimePlatform === 'android'
+                  ? 'Android 네이티브 저장 & 공유 (WebM / MP4)'
+                  : '브라우저 MediaRecorder (WebM / MP4)'}
             </span>
           </div>
 

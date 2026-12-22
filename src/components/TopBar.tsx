@@ -7,6 +7,7 @@ import {
   Redo2,
   Save,
   Shapes,
+  Smartphone,
   Sparkles,
   Type,
   Undo2,
@@ -29,6 +30,7 @@ interface TopBarProps {
   onLoadDemo: () => void
   onRunAiMixAll: () => void
   onOpenExport: () => void
+  onSwitchToMobile: () => void
   isElectron: boolean
 }
 
@@ -48,6 +50,7 @@ export function TopBar({
   onLoadDemo,
   onRunAiMixAll,
   onOpenExport,
+  onSwitchToMobile,
   isElectron,
 }: TopBarProps) {
   return (
@@ -133,6 +136,15 @@ export function TopBar({
           title="모든 음원 분석 후 EQ·라우드니스 최적화 및 보컬 구간 오토 덕킹 적용"
         >
           <Wand2 size={13} />AI 자동 음조절
+        </button>
+
+        <button
+          id="btn-switch-mobile"
+          className="btn btn-icon btn-sm"
+          onClick={onSwitchToMobile}
+          title="안드로이드 / 모바일 터치 UI 모드로 전환"
+        >
+          <Smartphone size={13} />
         </button>
 
         <button id="btn-open-export" className="btn btn-sm btn-primary" onClick={onOpenExport}>

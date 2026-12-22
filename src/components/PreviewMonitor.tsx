@@ -10,7 +10,7 @@ import {
   SkipForward,
   Volume2,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type TouchEvent } from 'react'
 import { studioAudioEngine } from '../engine/audioEngine'
 import { videoCompositor, type ClipBounds } from '../engine/compositor'
 import { evaluateProperty, formatTimecode } from '../engine/keyframeEngine'
@@ -62,6 +62,15 @@ type DragAction =
       origRotation: number
     }
 
+interface PinchGestureState {
+  clipId: string
+  startDist: number
+  startAngle: number
+  origScaleX: number
+  origScaleY: number
+  origRotation: number
+}
+
 export function PreviewMonitor({
   project,
   currentTime,
@@ -79,6 +88,7 @@ export function PreviewMonitor({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const boundsRef = useRef<ClipBounds[]>([])
   const dragRef = useRef<DragAction | null>(null)
+  const pinchRef = useRef<PinchGestureState | null>(null)
 
   const [showSafeGuides, setShowSafeGuides] = useState(false)
   const [showGizmos, setShowGizmos] = useState(true)
@@ -116,20 +126,22 @@ export function PreviewMonitor({
 
   const displayVu = isPlaying ? vu : { left: 0, right: 0, peakDb: -60 }
 
-  const getCanvasCoords = (e: MouseEvent<HTMLCanvasElement>) => {
+  const getCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current
     if (!canvas) return { x: 0, y: 0 }
     const rect = canvas.getBoundingClientRect()
     const scaleX = project.width / Math.max(1, rect.width)
     const scaleY = project.height / Math.max(1, rect.height)
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
     }
   }
 
-  const handleCanvasMouseDown = (e: MouseEvent<HTMLCanvasElement>) => {
-    const pt = getCanvasCoords(e)
+  const handleCanvasPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (pinchRef.current) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const pt = getCanvasCoords(e.clientX, e.clientY)
     const boundsList = boundsRef.current
 
     // 1. Check gizmo handles on currently selected clip first
@@ -145,9 +157,9 @@ export function PreviewMonitor({
         const lx = dx * cos - dy * sin
         const ly = dx * sin + dy * cos
 
-        // Check rotation knob
+        // Check rotation knob (generous hit radius for touch)
         const rotKnobY = -selBounds.height / 2 - 42
-        if (Math.hypot(lx, ly - rotKnobY) <= 22) {
+        if (Math.hypot(lx, ly - rotKnobY) <= 34) {
           dragRef.current = {
             mode: 'rotate',
             clipId: selClip.id,
@@ -169,7 +181,7 @@ export function PreviewMonitor({
           [-hw, hh],
         ]
         for (const [cx, cy] of corners) {
-          if (Math.hypot(lx - cx, ly - cy) <= 24) {
+          if (Math.hypot(lx - cx, ly - cy) <= 36) {
             dragRef.current = {
               mode: 'scale',
               clipId: selClip.id,
@@ -214,10 +226,11 @@ export function PreviewMonitor({
     onSelectClip(null)
   }
 
-  const handleCanvasMouseMove = (e: MouseEvent<HTMLCanvasElement>) => {
+  const handleCanvasPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (pinchRef.current) return
     const drag = dragRef.current
     if (!drag) return
-    const pt = getCanvasCoords(e)
+    const pt = getCanvasCoords(e.clientX, e.clientY)
 
     if (drag.mode === 'move') {
       const nx = Math.round(drag.origPosX + (pt.x - drag.startCanvasX))
@@ -237,9 +250,55 @@ export function PreviewMonitor({
     }
   }
 
-  const handleCanvasMouseUp = () => {
-    if (dragRef.current) {
+  const handleCanvasPointerUp = () => {
+    dragRef.current = null
+  }
+
+  // 2-finger mobile pinch-to-scale & twist-to-rotate directly on preview canvas
+  const handleTouchStart = (e: TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2 && selectedClipId) {
+      const clip = project.clips.find((c) => c.id === selectedClipId)
+      if (!clip || clip.kind === 'audio') return
       dragRef.current = null
+      const t1 = e.touches[0]
+      const t2 = e.touches[1]
+      const dist = Math.max(12, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY))
+      const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX)
+      const localTime = Math.max(0, currentTime - clip.startTime)
+      pinchRef.current = {
+        clipId: clip.id,
+        startDist: dist,
+        startAngle: angle,
+        origScaleX: evaluateProperty(clip, 'scaleX', localTime),
+        origScaleY: evaluateProperty(clip, 'scaleY', localTime),
+        origRotation: evaluateProperty(clip, 'rotation', localTime),
+      }
+    }
+  }
+
+  const handleTouchMove = (e: TouchEvent<HTMLCanvasElement>) => {
+    const pinch = pinchRef.current
+    if (!pinch || e.touches.length !== 2) return
+    const t1 = e.touches[0]
+    const t2 = e.touches[1]
+    const dist = Math.max(12, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY))
+    const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX)
+    const factor = dist / pinch.startDist
+    const deltaDeg = ((angle - pinch.startAngle) * 180) / Math.PI
+    onUpdateClipTransformLive(
+      pinch.clipId,
+      {
+        scaleX: Math.max(0.05, Math.min(5, Math.round(pinch.origScaleX * factor * 100) / 100)),
+        scaleY: Math.max(0.05, Math.min(5, Math.round(pinch.origScaleY * factor * 100) / 100)),
+        rotation: Math.round((pinch.origRotation + deltaDeg) * 10) / 10,
+      },
+      false
+    )
+  }
+
+  const handleTouchEnd = (e: TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length < 2) {
+      pinchRef.current = null
     }
   }
 
@@ -302,10 +361,13 @@ export function PreviewMonitor({
             height={project.height}
             className="monitor-canvas"
             style={canvasScaleStyle}
-            onMouseDown={handleCanvasMouseDown}
-            onMouseMove={handleCanvasMouseMove}
-            onMouseUp={handleCanvasMouseUp}
-            onMouseLeave={handleCanvasMouseUp}
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerUp}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
           />
         </div>
       </div>

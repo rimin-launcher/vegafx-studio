@@ -1,0 +1,18 @@
+{
+  "name": "VegaFX Studio — 모바일 영상 & AI 오디오 편집",
+  "short_name": "VegaFX Studio",
+  "description": "키프레임, 크로마키, 멀티트랙 타임라인, AI 자동 음조절 기능을 갖춘 하이브리드 모바일 영상 편집기",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

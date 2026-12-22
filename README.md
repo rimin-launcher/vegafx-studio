@@ -69,6 +69,32 @@ npm run electron:start
 npm test
 ```
 
+---
+
+## 안드로이드 모바일 버전 (Android App / APK & PWA)
+
+VegaFX Studio는 900px 이하 모바일 화면 및 안드로이드 앱 실행 시 **터치 전용 모바일 스튜디오 모드**로 자동 전환됩니다. (태블릿·데스크톱에서도 상단 아이콘으로 데스크톱 ↔ 모바일 뷰 즉시 전환 가능)
+
+- **멀티터치 프리뷰 조작**: 한 손가락 드래그(이동), 두 손가락 핀치(크기 조절) 및 회전(트위스트)
+- **하단 5탭 드로어 UX**: `미디어` · `속성(크로마키/EQ)` · `이펙트` · `AI 오디오` · `키프레임 그래프`
+- **안드로이드 네이티브 파일 저장 & 공유**: `@capacitor/filesystem` + `@capacitor/share` 연동으로 렌더링 영상 및 `.vegafx` 프로젝트를 `Documents/VegaFX/`에 저장하고 즉시 공유
+
+### Android APK 빌드 방법
+```bash
+# 1. 웹 빌드 결과를 android/ 네이티브 프로젝트에 동기화
+npm run android:sync
+
+# 2. Gradle로 디버그 APK 직접 빌드
+npm run android:apk
+# 생성 경로: android/app/build/outputs/apk/debug/app-debug.apk
+
+# 또는 Android Studio에서 열어 기기 실행 / 서명된 Release APK·AAB 생성
+npm run android:open
+```
+
+### Android Chrome PWA로 설치 없이 바로 사용하기
+안드로이드 Chrome에서 배포된 웹 주소(또는 로컬 네트워크 `vite --host`)에 접속한 뒤 메뉴 → **홈 화면에 추가**를 선택하면 앱처럼 전체 화면으로 실행할 수 있습니다.
+
 ## 단축키
 
 | 단축키 | 기능 |

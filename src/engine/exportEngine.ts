@@ -1,6 +1,7 @@
 import type { EditorProject, ExportOptions, ExportProgress } from '../types/editor'
 import { studioAudioEngine } from './audioEngine'
 import { videoCompositor } from './compositor'
+import { isNativeMobile, saveAndShareVideoOnMobile } from './mobileBridge'
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
@@ -220,6 +221,25 @@ export async function exportProjectVideo(
   const blob = await completion
   const actualExt = mimeType.includes('mp4') ? 'mp4' : 'webm'
   const fileName = `${options.fileName.replace(/\.(mp4|webm)$/i, '')}.${actualExt}`
+
+  if (isNativeMobile()) {
+    onProgress({
+      phase: 'encoding',
+      percent: 98,
+      currentFrame: totalFrames,
+      totalFrames,
+      message: '안드로이드 기기(Documents/VegaFX)에 영상 저장 중...',
+    })
+    const saved = await saveAndShareVideoOnMobile(blob, fileName)
+    onProgress({
+      phase: 'done',
+      percent: 100,
+      currentFrame: totalFrames,
+      totalFrames,
+      message: `안드로이드 저장 완료: Documents/VegaFX/${saved.fileName}`,
+    })
+    return { outputPath: saved.uri, downloadedFileName: saved.fileName }
+  }
 
   const downloadUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')

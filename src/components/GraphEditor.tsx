@@ -1,5 +1,5 @@
 import { Diamond, Plus, Trash2 } from 'lucide-react'
-import { useState, type MouseEvent } from 'react'
+import { useState, type PointerEvent } from 'react'
 import {
   EASING_PRESETS,
   PROPERTY_META,
@@ -123,14 +123,14 @@ export function GraphEditor({
     setSelectedKfId(null)
   }
 
-  // Interactive Cubic-Bezier Pad for selected keyframe
+  // Interactive Cubic-Bezier Pad for selected keyframe (mouse + touch)
   const currentBezier: CubicBezier =
     selectedKf?.bezier ||
     (selectedKf && selectedKf.easing !== 'bezier' && EASING_PRESETS[selectedKf.easing]?.bezier) ||
     [0.42, 0, 0.58, 1]
 
   const bezPadSize = 112
-  const handleBezierMouseMove = (e: MouseEvent<SVGSVGElement>) => {
+  const handleBezierPointerMove = (e: PointerEvent<SVGSVGElement>) => {
     if (!draggingHandle || !selectedKf) return
     const rect = e.currentTarget.getBoundingClientRect()
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
@@ -367,10 +367,11 @@ export function GraphEditor({
                   border: '1px solid var(--border-subtle)',
                   borderRadius: 4,
                   overflow: 'visible',
+                  touchAction: 'none',
                 }}
-                onMouseMove={handleBezierMouseMove}
-                onMouseUp={() => setDraggingHandle(null)}
-                onMouseLeave={() => setDraggingHandle(null)}
+                onPointerMove={handleBezierPointerMove}
+                onPointerUp={() => setDraggingHandle(null)}
+                onPointerCancel={() => setDraggingHandle(null)}
               >
                 <line x1={0} y1={bezPadSize} x2={bezPadSize} y2={0} stroke="#232a35" strokeDasharray="3 3" />
                 <polyline points={easingCurvePoints} fill="none" stroke="#e2a336" strokeWidth="2" />
@@ -387,12 +388,15 @@ export function GraphEditor({
                 <circle
                   cx={currentBezier[0] * bezPadSize}
                   cy={(1 - currentBezier[1]) * bezPadSize}
-                  r={5}
+                  r={6.5}
                   fill="#2e95ea"
                   stroke="#ffffff"
                   strokeWidth="1.2"
                   style={{ cursor: 'grab' }}
-                  onMouseDown={() => setDraggingHandle('p1')}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    setDraggingHandle('p1')
+                  }}
                 />
 
                 <line
@@ -406,12 +410,15 @@ export function GraphEditor({
                 <circle
                   cx={currentBezier[2] * bezPadSize}
                   cy={(1 - currentBezier[3]) * bezPadSize}
-                  r={5}
+                  r={6.5}
                   fill="#2e95ea"
                   stroke="#ffffff"
                   strokeWidth="1.2"
                   style={{ cursor: 'grab' }}
-                  onMouseDown={() => setDraggingHandle('p2')}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    setDraggingHandle('p2')
+                  }}
                 />
               </svg>
             </div>

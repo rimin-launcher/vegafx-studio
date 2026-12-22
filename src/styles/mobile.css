@@ -1,0 +1,363 @@
+/* Touch-first Android & Mobile Studio Layout (<= 900px or forced mobile view) */
+
+.mobile-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--bg-frame);
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mobile-topbar {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 8px;
+  background: linear-gradient(180deg, #1d2128 0%, #161a20 100%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mobile-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.mobile-topbar-left svg {
+  flex-shrink: 0;
+}
+
+.mobile-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mobile-topbar-actions .btn {
+  padding: 0 7px;
+  font-size: 11px;
+  height: 28px;
+  min-height: 28px;
+}
+
+.mobile-topbar-actions .btn-icon {
+  width: 28px;
+  padding: 0;
+}
+
+/* Preview Monitor adapts cleanly depending on whether bottom tool drawer is open */
+.mobile-preview-zone {
+  flex: 0 0 34%;
+  min-height: 175px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-well);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.mobile-shell.drawer-open .mobile-preview-zone {
+  flex: 0 0 218px;
+  min-height: 170px;
+}
+
+.mobile-preview-zone .monitor-header {
+  height: 26px;
+  padding: 0 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.mobile-preview-zone .monitor-header > div:first-child > span:first-child {
+  display: none;
+}
+
+.mobile-preview-zone .monitor-header .btn {
+  height: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 10px;
+}
+
+.mobile-preview-zone .monitor-header select {
+  display: none;
+}
+
+.mobile-preview-zone .monitor-stage {
+  padding: 5px 8px;
+}
+
+.mobile-preview-zone .monitor-transport {
+  height: 36px;
+  padding: 0 8px;
+  gap: 6px;
+}
+
+.mobile-preview-zone .timecode-display {
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.mobile-preview-zone .timecode-total,
+.mobile-preview-zone .vu-meter-box {
+  display: none;
+}
+
+.mobile-quick-strip {
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  overflow-x: auto;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-quick-strip .btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.mobile-quick-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-timeline-zone {
+  flex: 1 1 0;
+  min-height: 100px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+
+/* Compact mobile track headers & larger touch trim handles */
+.mobile-shell .timeline-toolbar {
+  display: none;
+}
+
+.mobile-shell .timeline-headers-col {
+  width: 82px;
+}
+
+.mobile-shell .timeline-corner {
+  padding: 0 5px;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mobile-shell .timeline-corner > span:last-child {
+  display: none;
+}
+
+.mobile-shell .track-header-item {
+  padding: 4px 4px;
+  overflow: hidden;
+}
+
+.mobile-shell .track-header-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.mobile-shell .track-name {
+  font-size: 9.5px;
+  width: 100%;
+}
+
+.mobile-shell .track-controls {
+  gap: 2px;
+}
+
+.mobile-shell .trk-btn {
+  width: 17px;
+  height: 16px;
+  font-size: 8.5px;
+}
+
+.mobile-shell .track-header-item > div:not(.track-header-top) {
+  display: none;
+}
+
+.mobile-shell .clip-trim-handle {
+  width: 14px;
+}
+
+.mobile-shell .timeline-scroll-area {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+/* Mobile Slide-Up Tool Drawer (CapCut / Alight Motion style) — sized so bottom nav is ALWAYS pinned visible */
+.mobile-drawer {
+  flex: 0 0 34%;
+  max-height: 300px;
+  min-height: 185px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+  z-index: 20;
+}
+
+.mobile-drawer-header {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mobile-drawer-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-drawer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mobile-drawer-body .dock-panel {
+  border: none;
+  width: 100%;
+  flex: 1;
+}
+
+.mobile-drawer-body .panel-tabs {
+  display: none;
+}
+
+.mobile-drawer-body .panel-scroll {
+  padding: 8px 10px;
+}
+
+/* Mobile Graph Editor stacked layout */
+.mobile-shell .graph-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  height: 100%;
+}
+
+.mobile-shell .graph-sidebar {
+  border-right: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+
+.mobile-shell .graph-sidebar > div:last-child {
+  flex-direction: row !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 5px;
+  padding-bottom: 2px;
+}
+
+.mobile-shell .graph-sidebar > div:last-child button {
+  width: auto !important;
+  flex-shrink: 0;
+}
+
+.mobile-shell .graph-canvas-area {
+  min-height: 145px;
+  flex-shrink: 0;
+}
+
+.mobile-shell .graph-bezier-panel {
+  border-left: none;
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+/* Fixed Bottom Android Tab Navigation (Always pinned in viewport!) */
+.mobile-bottom-nav {
+  height: 54px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: #13161c;
+  border-top: 1px solid var(--border-strong);
+  z-index: 30;
+}
+
+.mobile-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 2px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.mobile-nav-btn.active {
+  color: var(--accent-blue-hover);
+  background: rgba(46, 149, 234, 0.12);
+}
+
+.mobile-nav-btn.ai-nav.active {
+  color: #f3c46b;
+  background: rgba(226, 163, 54, 0.14);
+}
+
+/* Larger touch-friendly sliders on mobile */
+.mobile-shell input[type='range'] {
+  height: 6px;
+}
+
+.mobile-shell input[type='range']::-webkit-slider-thumb {
+  width: 17px;
+  height: 17px;
+}
+
+/* Toast floats cleanly at top below header on mobile so it never covers bottom drawer */
+.mobile-toast {
+  top: 50px !important;
+  bottom: auto !important;
+  left: 10px !important;
+  right: 10px !important;
+  max-width: none !important;
+}
+
+/* Preview canvas touch gesture */
+.monitor-canvas {
+  touch-action: none;
+}

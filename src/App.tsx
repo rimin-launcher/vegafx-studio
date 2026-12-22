@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExportModal } from './components/ExportModal'
 import { InspectorPanel } from './components/InspectorPanel'
 import { MediaEffectsPanel, type LeftTabId } from './components/MediaEffectsPanel'
+import { MobileStudioShell } from './components/MobileStudioShell'
 import { PreviewMonitor } from './components/PreviewMonitor'
 import { TimelinePanel } from './components/TimelinePanel'
 import { TopBar } from './components/TopBar'
@@ -11,6 +12,11 @@ import { buildDemoProject, createEmptyProject } from './engine/demoGenerator'
 import { getProjectDuration } from './engine/exportEngine'
 import { upsertKeyframe } from './engine/keyframeEngine'
 import { loadMediaAssetFromUrl } from './engine/mediaLoader'
+import {
+  initMobileSystemUI,
+  isNativeMobile,
+  saveProjectOnMobile,
+} from './engine/mobileBridge'
 import {
   EFFECT_PRESETS,
   applyAiAudioToSingleClip,
@@ -51,6 +57,22 @@ export function App() {
   const [showGraphEditor, setShowGraphEditor] = useState(false)
   const [graphProperty, setGraphProperty] = useState<AnimatableProperty>('posY')
   const [showExportModal, setShowExportModal] = useState(false)
+
+  // Responsive layout mode: auto-activates Mobile Touch Studio on Android or viewports <= 900px
+  const [layoutOverride, setLayoutOverride] = useState<'auto' | 'mobile' | 'desktop'>('auto')
+  const [isNarrowViewport, setIsNarrowViewport] = useState(
+    () => isNativeMobile() || window.innerWidth <= 900
+  )
+
+  useEffect(() => {
+    void initMobileSystemUI()
+    const onResize = () => setIsNarrowViewport(isNativeMobile() || window.innerWidth <= 900)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const isMobileLayout =
+    layoutOverride === 'mobile' || (layoutOverride === 'auto' && isNarrowViewport)
 
   // Resizable docking dimensions
   const [leftWidth, setLeftWidth] = useState(312)
@@ -267,6 +289,12 @@ export function App() {
       if (!res.canceled && res.filePath) {
         showToast(`프로젝트 저장 완료: ${res.filePath}`)
       }
+      return
+    }
+
+    if (isNativeMobile()) {
+      const saved = await saveProjectOnMobile(defaultName, serialized)
+      showToast(`안드로이드 저장 완료: Documents/VegaFX/${saved.fileName}`)
       return
     }
 
@@ -563,9 +591,8 @@ export function App() {
     window.addEventListener('mouseup', onUp)
   }
 
-  return (
-    <div className="studio-shell">
-      {/* Hidden browser file inputs for non-Electron fallback */}
+  const sharedOverlays = (
+    <>
       <input
         ref={fileInputRef}
         type="file"
@@ -591,6 +618,150 @@ export function App() {
         }}
       />
 
+      {showExportModal && (
+        <ExportModal
+          project={project}
+          onClose={() => setShowExportModal(false)}
+          onExportComplete={(msg) => showToast(msg, true)}
+        />
+      )}
+
+      {toast && (
+        <div
+          className={`studio-toast ${toast.isAi ? 'ai' : ''} ${isMobileLayout ? 'mobile-toast' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {toast.isAi && <Sparkles size={14} color="#e2a336" style={{ flexShrink: 0 }} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </>
+  )
+
+  if (isMobileLayout) {
+    return (
+      <>
+        <MobileStudioShell
+          project={project}
+          currentTime={currentTime}
+          totalDuration={totalDuration}
+          isPlaying={isPlaying}
+          loopPlayback={loopPlayback}
+          selectedClip={selectedClip}
+          selectedClipId={selectedClipId}
+          toolMode={toolMode}
+          snapEnabled={snapEnabled}
+          graphProperty={graphProperty}
+          canUndo={undoStack.length > 0}
+          canRedo={redoStack.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onSwitchToDesktop={() => setLayoutOverride('desktop')}
+          onImportMedia={() => void handleTriggerNativeImport()}
+          onImportFiles={(files) => void handleImportFiles(files)}
+          onAddAssetToTimeline={(asset) => {
+            commitProjectChange((prev) => {
+              const clip = createClipFromAsset(prev, asset, currentTime)
+              setSelectedClipId(clip.id)
+              return { ...prev, clips: [...prev.clips, clip] }
+            })
+            showToast(`"${asset.name}"을(를) 타임라인에 추가했습니다.`)
+          }}
+          onAddText={() => {
+            commitProjectChange((prev) => {
+              const clip = createTextClip(prev, currentTime)
+              setSelectedClipId(clip.id)
+              return { ...prev, clips: [...prev.clips, clip] }
+            })
+            showToast('애니메이션 자막 레이어를 추가했습니다.')
+          }}
+          onAddShape={() => {
+            commitProjectChange((prev) => {
+              const clip = createShapeClip(prev, currentTime, 'ring')
+              setSelectedClipId(clip.id)
+              return { ...prev, clips: [...prev.clips, clip] }
+            })
+            showToast('도형 모션 레이어를 추가했습니다.')
+          }}
+          onLoadDemo={() => {
+            stopPlayback()
+            const demo = buildDemoProject()
+            setProject(demo)
+            setUndoStack([])
+            setRedoStack([])
+            setSelectedClipId('clip_demo_title')
+            setCurrentTime(2.4)
+            showToast('데모 멀티트랙 프로젝트를 불러왔습니다.', true)
+          }}
+          onSaveProject={() => void handleSaveProject()}
+          onRunAiMixAll={handleRunAiMixAll}
+          onOpenExport={() => {
+            stopPlayback()
+            setShowExportModal(true)
+          }}
+          onTogglePlay={handleTogglePlay}
+          onSeek={handleSeek}
+          onStepFrame={(delta) => handleSeek(currentTime + delta / project.fps)}
+          onToggleLoop={() => setLoopPlayback((v) => !v)}
+          onSelectClip={setSelectedClipId}
+          onUpdateClipTransformLive={handleUpdateClipTransformLive}
+          onUpdateClip={handleUpdateClip}
+          onToggleKeyframe={handleToggleKeyframe}
+          onChangeToolMode={setToolMode}
+          onToggleSnap={() => setSnapEnabled((s) => !s)}
+          onChangeGraphProperty={setGraphProperty}
+          onMoveOrTrimClip={(clipId, patch) => {
+            setProject((prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) => (c.id === clipId ? { ...c, ...patch } : c)),
+            }))
+          }}
+          onSplitClip={handleSplitClip}
+          onSplitAtPlayhead={handleSplitAtPlayhead}
+          onDeleteClip={handleDeleteClip}
+          onAddTrack={handleAddTrack}
+          onUpdateTrack={(trackId, patch) => {
+            setProject((prev) => ({
+              ...prev,
+              tracks: prev.tracks.map((t) => (t.id === trackId ? { ...t, ...patch } : t)),
+            }))
+          }}
+          onDropAssetOnTrack={(assetId, trackId, startTime) => {
+            const asset = project.assets.find((a) => a.id === assetId)
+            if (!asset) return
+            commitProjectChange((prev) => {
+              const clip = createClipFromAsset(prev, asset, startTime, trackId)
+              setSelectedClipId(clip.id)
+              return { ...prev, clips: [...prev.clips, clip] }
+            })
+          }}
+          onUpdateKeyframes={(clipId, prop, next) => {
+            commitProjectChange((prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === clipId ? { ...c, keyframes: { ...c.keyframes, [prop]: next } } : c
+              ),
+            }))
+          }}
+          onApplyEffectPreset={handleApplyEffectPreset}
+          onToggleAutoAdjustOnImport={(enabled) =>
+            setProject((p) => ({ ...p, aiAutoAdjustOnImport: enabled }))
+          }
+          onChangeTargetLufs={(lufs) => setProject((p) => ({ ...p, aiTargetLufs: lufs }))}
+          onChangeDuckingDepth={(depthDb) =>
+            setProject((p) => ({ ...p, aiDuckingDepthDb: depthDb }))
+          }
+          onApplyAiToClip={handleApplyAiToClip}
+          onApplyBeatReactive={handleApplyBeatReactive}
+        />
+        {sharedOverlays}
+      </>
+    )
+  }
+
+  return (
+    <div className="studio-shell">
       <TopBar
         projectName={project.name}
         onRenameProject={(name) => setProject((p) => ({ ...p, name }))}
@@ -633,7 +804,7 @@ export function App() {
           setUndoStack([])
           setRedoStack([])
           setSelectedClipId('clip_demo_title')
-          setCurrentTime(1.8)
+          setCurrentTime(2.4)
           showToast('데모 멀티트랙 프로젝트(크로마키 · 키프레임 · 120BPM 음원 · 나레이션)를 불러왔습니다.', true)
         }}
         onRunAiMixAll={handleRunAiMixAll}
@@ -641,6 +812,7 @@ export function App() {
           stopPlayback()
           setShowExportModal(true)
         }}
+        onSwitchToMobile={() => setLayoutOverride('mobile')}
         isElectron={isElectron}
       />
 
@@ -777,20 +949,7 @@ export function App() {
         />
       </main>
 
-      {showExportModal && (
-        <ExportModal
-          project={project}
-          onClose={() => setShowExportModal(false)}
-          onExportComplete={(msg) => showToast(msg, true)}
-        />
-      )}
-
-      {toast && (
-        <div className={`studio-toast ${toast.isAi ? 'ai' : ''}`} role="status" aria-live="polite">
-          {toast.isAi && <Sparkles size={14} color="#e2a336" style={{ flexShrink: 0 }} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
+      {sharedOverlays}
     </div>
   )
 }

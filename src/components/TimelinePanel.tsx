@@ -19,7 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from 'react'
 import { evaluateProperty } from '../engine/keyframeEngine'
 import type {
   AnimatableProperty,
@@ -242,9 +242,9 @@ export function TimelinePanel({
     [snapEnabled, pxPerSec, currentTime, project.clips, project.beatMarkers]
   )
 
-  // Global mouse drag handler for clip move/trim & playhead scrubbing
+  // Global pointer drag handler for clip move/trim & playhead scrubbing (mouse + touch)
   useEffect(() => {
-    const onMouseMove = (e: globalThis.MouseEvent) => {
+    const onPointerMove = (e: globalThis.PointerEvent) => {
       if (scrubbingRef.current && scrollAreaRef.current) {
         const rect = scrollAreaRef.current.getBoundingClientRect()
         const x = e.clientX - rect.left + scrollAreaRef.current.scrollLeft
@@ -285,20 +285,22 @@ export function TimelinePanel({
       }
     }
 
-    const onMouseUp = () => {
+    const onPointerUp = () => {
       scrubbingRef.current = false
       dragRef.current = null
     }
 
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
     return () => {
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
     }
   }, [pxPerSec, snapTime, onMoveOrTrimClip, onSeek])
 
-  const handleRulerMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+  const handleRulerPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!scrollAreaRef.current) return
     scrubbingRef.current = true
     const rect = scrollAreaRef.current.getBoundingClientRect()
@@ -582,8 +584,8 @@ export function TimelinePanel({
               <div
                 id="timeline-ruler"
                 className="timeline-ruler"
-                style={{ width: stageWidth }}
-                onMouseDown={handleRulerMouseDown}
+                style={{ width: stageWidth, touchAction: 'none' }}
+                onPointerDown={handleRulerPointerDown}
               >
                 {ticks.map((sec) => (
                   <div key={sec} className="ruler-tick" style={{ left: sec * pxPerSec }}>
@@ -615,7 +617,7 @@ export function TimelinePanel({
                         style={{ height: track.height }}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={(e) => handleTrackDrop(e, track)}
-                        onMouseDown={(e) => {
+                        onPointerDown={(e) => {
                           if (e.target === e.currentTarget) {
                             onSelectClip(null)
                           }
@@ -640,8 +642,9 @@ export function TimelinePanel({
                                 left: leftPx,
                                 width: widthPx,
                                 height: track.height - 8,
+                                touchAction: 'none',
                               }}
-                              onMouseDown={(e) => {
+                              onPointerDown={(e) => {
                                 e.stopPropagation()
                                 onSelectClip(clip.id)
                                 if (track.locked) return
@@ -750,7 +753,8 @@ export function TimelinePanel({
                                   <div
                                     className="clip-trim-handle left"
                                     title="드래그하여 시작점 트림"
-                                    onMouseDown={(e) => {
+                                    style={{ touchAction: 'none' }}
+                                    onPointerDown={(e) => {
                                       e.stopPropagation()
                                       onSelectClip(clip.id)
                                       dragRef.current = {
@@ -769,7 +773,8 @@ export function TimelinePanel({
                                   <div
                                     className="clip-trim-handle right"
                                     title="드래그하여 끝점 트림"
-                                    onMouseDown={(e) => {
+                                    style={{ touchAction: 'none' }}
+                                    onPointerDown={(e) => {
                                       e.stopPropagation()
                                       onSelectClip(clip.id)
                                       dragRef.current = {
