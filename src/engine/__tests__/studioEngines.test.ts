@@ -352,3 +352,118 @@ describe('VocalShifter / OtoMAD Pitch Detection and Melody Synthesis Engine', ()
   })
 })
 
+describe('AI Reference Video Scene Detection, Color Matching, and Auto-Remake Engine', () => {
+  it('detects scene cuts, extracts matched color grading, and auto-generates multi-track remake timelines', async () => {
+    const {
+      DEFAULT_AUTO_CLONE_OPTIONS,
+      analyzeRgbaFrame,
+      buildAutoClonedTimeline,
+      buildReferenceAnalysisFromSamples,
+    } = await import('../aiVideoCloneEngine')
+
+    const makeSolidRgba = (r: number, g: number, b: number, w = 16, h = 9) => {
+      const buf = new Uint8ClampedArray(w * h * 4)
+      for (let i = 0; i < w * h; i++) {
+        buf[i * 4] = r
+        buf[i * 4 + 1] = g
+        buf[i * 4 + 2] = b
+        buf[i * 4 + 3] = 255
+      }
+      return buf
+    }
+
+    // Simulate 3 distinct visual scenes (dark blue -> bright orange -> deep teal) over 6 seconds
+    const rawColors: Array<[number, number, number]> = [
+      [20, 35, 65],
+      [22, 36, 68],
+      [21, 35, 66],
+      [230, 145, 45],
+      [228, 142, 48],
+      [232, 148, 44],
+      [18, 88, 92],
+      [20, 90, 95],
+      [19, 86, 90],
+    ]
+
+    const samples = []
+    let prevRgba: Uint8ClampedArray | undefined
+    let prevHist: Float32Array | undefined
+    for (let i = 0; i < rawColors.length; i++) {
+      const [r, g, b] = rawColors[i]
+      const rgba = makeSolidRgba(r, g, b)
+      const s = analyzeRgbaFrame(rgba, 16, 9, i * 0.7, prevRgba, prevHist)
+      samples.push(s)
+      prevRgba = rgba
+      prevHist = s.hist
+    }
+
+    const analysis = buildReferenceAnalysisFromSamples({
+      assetId: 'ref_vid',
+      name: '원본_뮤비.mp4',
+      duration: 6.3,
+      width: 1920,
+      height: 1080,
+      frames: samples,
+      bpm: 128,
+      beats: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5],
+      melodyNotes: [
+        { start: 0, end: 1.5, duration: 1.5, midi: 60, hz: 261.63, energy: 0.8 },
+        { start: 1.5, end: 3.0, duration: 1.5, midi: 64, hz: 329.63, energy: 0.8 },
+        { start: 3.0, end: 4.5, duration: 1.5, midi: 67, hz: 392.0, energy: 0.8 },
+        { start: 4.5, end: 6.0, duration: 1.5, midi: 72, hz: 523.25, energy: 0.8 },
+      ],
+      hasAudio: false,
+    })
+
+    // Must detect all 3 distinct scenes!
+    expect(analysis.scenes.length).toBe(3)
+    expect(analysis.dominantPalette.length).toBeGreaterThanOrEqual(2)
+
+    const baseProject = createEmptyProject()
+    const refAsset = {
+      id: 'ref_vid',
+      name: '원본_뮤비.mp4',
+      type: 'video' as const,
+      url: '',
+      duration: 6.3,
+      width: 1920,
+      height: 1080,
+      hasAudio: false,
+    }
+    const srcAsset = {
+      id: 'my_src',
+      name: '내_영상소스.mp4',
+      type: 'video' as const,
+      url: '',
+      duration: 8.0,
+      width: 1920,
+      height: 1080,
+      hasAudio: false,
+    }
+
+    // Test Mode 1: style_remake clones all 3 scenes + title + motion keyframes
+    const remake = buildAutoClonedTimeline({
+      project: baseProject,
+      referenceAnalysis: analysis,
+      referenceAsset: refAsset,
+      sourceAssets: [srcAsset],
+      options: { ...DEFAULT_AUTO_CLONE_OPTIONS, mode: 'style_remake' },
+    })
+    expect(remake.generatedClipsCount).toBe(4) // 3 scene cuts + 1 opening title
+    expect(remake.project.clips[0].keyframes.scaleX?.length).toBeGreaterThanOrEqual(2)
+
+    // Test Mode 2: otomad_remix generates rhythm-synced note cuts with mirror flip
+    const otomad = buildAutoClonedTimeline({
+      project: baseProject,
+      referenceAnalysis: analysis,
+      referenceAsset: refAsset,
+      sourceAssets: [srcAsset],
+      options: { ...DEFAULT_AUTO_CLONE_OPTIONS, mode: 'otomad_remix' },
+    })
+    expect(otomad.project.clips.length).toBe(5) // 4 melody note cuts + 1 title
+    expect(otomad.project.clips[0].transform.scaleX).toBeGreaterThan(0)
+    expect(otomad.project.clips[1].transform.scaleX).toBeLessThan(0) // Alternating YTPMV flip!
+  })
+})
+
+

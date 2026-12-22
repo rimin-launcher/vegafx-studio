@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Clapperboard,
   Download,
   Film,
   Layers,
@@ -64,6 +65,7 @@ interface MobileStudioShellProps {
   onSaveProject: () => void
   onRunAiMixAll: () => void
   onOpenVocalShifter: () => void
+  onOpenAutoClone: () => void
   onOpenExport: () => void
   onTogglePlay: () => void
   onSeek: (time: number) => void
@@ -196,6 +198,13 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
 
       {/* Thumb-friendly Quick Editing Action Strip */}
       <div className="mobile-quick-strip" role="toolbar" aria-label="빠른 모바일 편집 도구">
+        <button
+          id="mob-btn-autoclone"
+          className="btn btn-sm btn-active"
+          onClick={props.onOpenAutoClone}
+        >
+          <Clapperboard size={12} />AI 자동제작
+        </button>
         <button id="mob-quick-import" className="btn btn-sm" onClick={props.onImportMedia}>
           <Film size={12} />+미디어
         </button>

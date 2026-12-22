@@ -1,4 +1,5 @@
 import {
+  Clapperboard,
   Download,
   Film,
   FolderOpen,
@@ -31,6 +32,7 @@ interface TopBarProps {
   onLoadDemo: () => void
   onRunAiMixAll: () => void
   onOpenVocalShifter: () => void
+  onOpenAutoClone: () => void
   onOpenExport: () => void
   onSwitchToMobile: () => void
   isElectron: boolean
@@ -52,6 +54,7 @@ export function TopBar({
   onLoadDemo,
   onRunAiMixAll,
   onOpenVocalShifter,
+  onOpenAutoClone,
   onOpenExport,
   onSwitchToMobile,
   isElectron,
@@ -118,7 +121,7 @@ export function TopBar({
 
       <div className="topbar-cluster">
         <button id="btn-import-media" className="btn btn-sm" onClick={onImportMedia} title="영상, 음원, 이미지 파일 가져오기">
-          <Film size={13} />미디어 가져오기
+          <Film size={13} />미디어
         </button>
         <button id="btn-add-text" className="btn btn-sm" onClick={onAddText} title="애니메이션 자막/텍스트 추가">
           <Type size={13} />자막
@@ -127,10 +130,19 @@ export function TopBar({
           <Shapes size={13} />도형
         </button>
         <button id="btn-load-demo" className="btn btn-sm" onClick={onLoadDemo} title="멀티트랙 데모 프로젝트 불러오기">
-          <Layers size={13} />데모 샘플
+          <Layers size={13} />데모
         </button>
 
         <div className="topbar-divider" />
+
+        <button
+          id="btn-topbar-autoclone"
+          className="btn btn-sm btn-active"
+          onClick={onOpenAutoClone}
+          title="원본 레퍼런스 영상을 업로드해 컷·색감·모션·멜로디를 복제한 영상 자동 제작"
+        >
+          <Clapperboard size={13} />AI 자동제작
+        </button>
 
         <button
           id="btn-topbar-vocalshifter"

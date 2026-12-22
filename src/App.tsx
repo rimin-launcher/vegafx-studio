@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AutoCloneModal } from './components/AutoCloneModal'
 import { ExportModal } from './components/ExportModal'
 import { InspectorPanel } from './components/InspectorPanel'
 import { MediaEffectsPanel, type LeftTabId } from './components/MediaEffectsPanel'
@@ -59,6 +60,7 @@ export function App() {
   const [graphProperty, setGraphProperty] = useState<AnimatableProperty>('posY')
   const [showExportModal, setShowExportModal] = useState(false)
   const [showVocalShifter, setShowVocalShifter] = useState(false)
+  const [showAutoClone, setShowAutoClone] = useState(false)
 
   // Responsive layout mode: auto-activates Mobile Touch Studio on Android or viewports <= 900px
   const [layoutOverride, setLayoutOverride] = useState<'auto' | 'mobile' | 'desktop'>('auto')
@@ -650,6 +652,20 @@ export function App() {
         />
       )}
 
+      {showAutoClone && (
+        <AutoCloneModal
+          project={project}
+          onClose={() => setShowAutoClone(false)}
+          onApplyAutoProject={(nextProject, summary) => {
+            stopPlayback()
+            commitProjectChange(() => nextProject)
+            setSelectedClipId(nextProject.clips[0]?.id || null)
+            setCurrentTime(0)
+            showToast(summary, true)
+          }}
+        />
+      )}
+
       {toast && (
         <div
           className={`studio-toast ${toast.isAi ? 'ai' : ''} ${isMobileLayout ? 'mobile-toast' : ''}`}
@@ -723,6 +739,10 @@ export function App() {
           onOpenVocalShifter={() => {
             stopPlayback()
             setShowVocalShifter(true)
+          }}
+          onOpenAutoClone={() => {
+            stopPlayback()
+            setShowAutoClone(true)
           }}
           onOpenExport={() => {
             stopPlayback()
@@ -839,6 +859,10 @@ export function App() {
         onOpenVocalShifter={() => {
           stopPlayback()
           setShowVocalShifter(true)
+        }}
+        onOpenAutoClone={() => {
+          stopPlayback()
+          setShowAutoClone(true)
         }}
         onOpenExport={() => {
           stopPlayback()
