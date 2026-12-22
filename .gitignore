@@ -19,6 +19,14 @@ android/local.properties
 android/capacitor-cordova-android-plugins/build
 *.local
 
+# Python AI Backend runtime & models
+ai-backend/.venv
+ai-backend/data
+ai-backend/models
+**/__pycache__
+*.pyc
+.pytest_cache
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

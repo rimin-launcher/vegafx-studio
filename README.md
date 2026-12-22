@@ -1,6 +1,20 @@
-# VegaFX Studio
+# VegaFX AI Studio v2.0
 
-소니 베가스(Sony Vegas) 스타일의 직관적인 멀티트랙 컷 편집·오디오 믹싱과 애프터이펙트(After Effects) 스타일의 키프레임·이징 그래프·크로마키·모션 그래픽 합성, 그리고 **음원 분석 기반 AI 자동 음조절(Auto-Audio Mastering & Smart Ducking)** 기능을 통합한 Electron 데스크톱 영상 편집 프로그램입니다.
+**원본 영상 + 내 소스(인물 사진·영상·목소리)만 올리면 PC 로컬 Python/NVIDIA GPU AI 엔진이 보컬·반주 분리, WORLD/Seed-VC 고품질 음조절, LivePortrait 표정·립싱크 및 모션·색감 합성을 자동으로 처리해 완성 MP4를 생성**하는 심플 AI 자동 합성 스튜디오 (+ 고급 Sony Vegas / After Effects 멀티트랙 타임라인 편집기 내장)입니다.
+
+## 빠른 시작: PC 로컬 Python / GPU AI 서버 실행
+
+### 1. Windows PC (원클릭)
+1. **`ai-backend\start_ai_server.bat`** 더블클릭 → Python 가상환경 + WORLD 보코더 + OpenCV + FastAPI 서버 자동 실행 (`http://127.0.0.1:8765`)
+2. *(NVIDIA GPU 보유 시 강력 권장)* **`ai-backend\install_gpu_models.bat`** 더블클릭 → PyTorch CUDA 12.4 + **Demucs v4(보컬/반주 분리)** + **Seed-VC(제로샷 AI 커버)** + **LivePortrait(얼굴 표정·고개·립싱크 AI 재연)** + **rembg(AI 누끼)** 자동 설치
+3. 안드로이드 폰 앱에서 같은 Wi-Fi의 PC 콘솔에 표시된 `http://192.168.x.x:8765` 주소를 입력하면 **폰에서도 PC GPU로 AI 합성 및 MP4 다운로드** 가능!
+
+### 2. Linux / macOS
+```bash
+./ai-backend/start_ai_server.sh
+# 선택: GPU 딥러닝 모델 팩 설치
+./ai-backend/install_gpu_models.sh
+```
 
 ## 주요 기능
 

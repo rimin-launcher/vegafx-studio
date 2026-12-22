@@ -6,6 +6,7 @@ import { InspectorPanel } from './components/InspectorPanel'
 import { MediaEffectsPanel, type LeftTabId } from './components/MediaEffectsPanel'
 import { MobileStudioShell } from './components/MobileStudioShell'
 import { PreviewMonitor } from './components/PreviewMonitor'
+import { SimpleAiStudio } from './components/SimpleAiStudio'
 import { TimelinePanel } from './components/TimelinePanel'
 import { TopBar } from './components/TopBar'
 import { VocalShifterModal } from './components/VocalShifterModal'
@@ -44,6 +45,8 @@ import type {
 const MAX_HISTORY = 40
 
 export function App() {
+  // Default v2.0 experience: Clean 3-step AI Auto-Synthesis Studio (switchable to Pro Timeline Editor anytime)
+  const [studioView, setStudioView] = useState<'ai_simple' | 'pro_editor'>('ai_simple')
   const [project, setProject] = useState<EditorProject>(() => buildDemoProject())
   const [undoStack, setUndoStack] = useState<EditorProject[]>([])
   const [redoStack, setRedoStack] = useState<EditorProject[]>([])
@@ -679,6 +682,45 @@ export function App() {
     </>
   )
 
+  const handleOpenAiResultInTimeline = async (videoUrl: string, filename: string) => {
+    stopPlayback()
+    try {
+      const res = await fetch(videoUrl)
+      const blob = await res.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const asset = await loadMediaAssetFromUrl({
+        name: filename,
+        url: objectUrl,
+        mimeType: 'video/mp4',
+      })
+      if (asset) {
+        const fresh = createEmptyProject()
+        const clip = createClipFromAsset(fresh, asset, 0)
+        setProject({
+          ...fresh,
+          name: `${filename.replace(/\.[^/.]+$/, '')} (AI 합성)`,
+          assets: [asset],
+          clips: [clip],
+        })
+        setSelectedClipId(clip.id)
+        setCurrentTime(0)
+        showToast(`AI 완성 영상 "${filename}"을(를) 타임라인에 불러왔습니다.`, true)
+      }
+    } catch {
+      showToast('완성 영상을 타임라인으로 가져오는 중 오류가 발생했습니다.')
+    }
+    setStudioView('pro_editor')
+  }
+
+  if (studioView === 'ai_simple') {
+    return (
+      <SimpleAiStudio
+        onSwitchToProEditor={() => setStudioView('pro_editor')}
+        onOpenResultInTimeline={(url, name) => void handleOpenAiResultInTimeline(url, name)}
+      />
+    )
+  }
+
   if (isMobileLayout) {
     return (
       <>
@@ -742,7 +784,7 @@ export function App() {
           }}
           onOpenAutoClone={() => {
             stopPlayback()
-            setShowAutoClone(true)
+            setStudioView('ai_simple')
           }}
           onOpenExport={() => {
             stopPlayback()
@@ -862,7 +904,7 @@ export function App() {
         }}
         onOpenAutoClone={() => {
           stopPlayback()
-          setShowAutoClone(true)
+          setStudioView('ai_simple')
         }}
         onOpenExport={() => {
           stopPlayback()
@@ -906,7 +948,7 @@ export function App() {
               }}
               onOpenAutoClone={() => {
                 stopPlayback()
-                setShowAutoClone(true)
+                setStudioView('ai_simple')
               }}
               onApplyAiToClip={handleApplyAiToClip}
               onApplyBeatReactive={handleApplyBeatReactive}

@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: 'VegaFX Studio',
   webDir: 'dist',
   backgroundColor: '#0f1115',
+  server: {
+    androidScheme: 'http',
+    cleartext: true,
+  },
   android: {
     allowMixedContent: true,
     backgroundColor: '#0f1115',

@@ -130,7 +130,7 @@ export function MobileStudioShell(props: MobileStudioShellProps) {
           <span style={{ fontWeight: 700, fontSize: 13, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
             VegaFX
           </span>
-          <span className="brand-badge">v1.3</span>
+          <span className="brand-badge">v2.0</span>
         </div>
 
         <div className="mobile-topbar-actions">

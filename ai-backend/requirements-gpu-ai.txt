@@ -1,0 +1,10 @@
+# Optional Deep-Learning GPU AI Engine Pack (NVIDIA CUDA recommended)
+# Installed via install_gpu_models.bat/.sh or one-click inside VegaFX AI Studio UI
+demucs>=4.0.1
+rembg>=2.0.59
+onnxruntime>=1.19.0
+huggingface-hub>=0.25.0
+einops>=0.8.0
+safetensors>=0.4.5
+tyro>=0.8.14
+pyyaml>=6.0.2
